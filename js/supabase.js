@@ -1,0 +1,218 @@
+/*
+  اتصال به Supabase (بدون نیاز به کتابخانه؛ فقط با fetch)
+
+  1) در پنل Supabase مقادیر Project URL و anon public key را اینجا بگذارید.
+  2) جدول و bucket را طبق README.md بسازید.
+
+  نکته امنیتی:
+  کلید service_role را هرگز در کد سمت مرورگر قرار ندهید.
+  کلید anon عمومی است؛ امنیت واقعی با سیاست‌های RLS و Storage انجام می‌شود.
+*/
+
+const SUPABASE_URL = "";
+
+const SUPABASE_ANON_KEY = "";
+
+// نام bucket خصوصی برای فایل‌ها و جدول ثبت درخواست‌ها
+export const STORAGE_BUCKET = "documents";
+export const SUBMISSIONS_TABLE = "submissions";
+
+// نوع فایل بر اساس پسوند (وقتی مرورگر نوع فایل را اعلام نمی‌کند)
+const MIME_BY_EXTENSION = {
+  pdf: "application/pdf",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  png: "image/png",
+  webp: "image/webp",
+  doc: "application/msword",
+  docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  xls: "application/vnd.ms-excel",
+  xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  ppt: "application/vnd.ms-powerpoint",
+  pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+  txt: "text/plain",
+  zip: "application/zip"
+};
+
+export function isSupabaseConfigured() {
+
+  return Boolean(SUPABASE_URL && SUPABASE_ANON_KEY);
+
+}
+
+export function getSupabaseConfig() {
+
+  if (!isSupabaseConfigured()) {
+
+    throw new Error(
+      "تنظیمات Supabase هنوز وارد نشده است."
+    );
+
+  }
+
+  return {
+    url: SUPABASE_URL.replace(/\/+$/, ""),
+    key: SUPABASE_ANON_KEY
+  };
+
+}
+
+// شناسه تصادفی (UUID)
+function createId() {
+
+  if (globalThis.crypto && crypto.randomUUID) {
+    return crypto.randomUUID();
+  }
+
+  const bytes = new Uint8Array(16);
+  crypto.getRandomValues(bytes);
+
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+
+  const hex = Array.from(bytes, b => b.toString(16).padStart(2, "0"));
+
+  return [
+    hex.slice(0, 4).join(""),
+    hex.slice(4, 6).join(""),
+    hex.slice(6, 8).join(""),
+    hex.slice(8, 10).join(""),
+    hex.slice(10, 16).join("")
+  ].join("-");
+
+}
+
+function getExtension(name) {
+
+  const extension = name.includes(".")
+    ? name.split(".").pop().toLowerCase()
+    : "";
+
+  // فقط حروف و عدد، برای امن بودن مسیر ذخیره‌سازی
+  return extension.replace(/[^a-z0-9]/g, "").slice(0, 8);
+
+}
+
+function describeError(status) {
+
+  if (status === 401 || status === 403) {
+    return "دسترسی ارسال فایل مجاز نیست. لطفاً با کافی‌نت تماس بگیرید.";
+  }
+
+  if (status === 413) {
+    return "حجم فایل برای سرور زیاد است.";
+  }
+
+  if (status === 415) {
+    return "فرمت یکی از فایل‌ها پذیرفته نشد.";
+  }
+
+  return "ارسال انجام نشد. اتصال اینترنت را بررسی کنید و دوباره تلاش کنید.";
+
+}
+
+/*
+  ارسال مدارک:
+  فایل‌ها با نام تصادفی داخل پوشه‌ای به نام شناسه درخواست ذخیره می‌شوند
+  و در پایان، نام مشتری و فهرست فایل‌ها در جدول ثبت می‌شود.
+*/
+export async function submitDocuments({ customerName, files, onProgress }) {
+
+  const { url, key } = getSupabaseConfig();
+
+  const submissionId = createId();
+
+  const authHeaders = {
+    apikey: key,
+    Authorization: `Bearer ${key}`
+  };
+
+  const stored = [];
+
+  for (let index = 0; index < files.length; index++) {
+
+    const file = files[index];
+
+    const extension = getExtension(file.name);
+
+    const path =
+      `${submissionId}/${String(index + 1).padStart(2, "0")}-` +
+      `${createId().slice(0, 8)}${extension ? "." + extension : ""}`;
+
+    const contentType =
+      file.type || MIME_BY_EXTENSION[extension] || "application/octet-stream";
+
+    if (onProgress) {
+      onProgress(index + 1, files.length);
+    }
+
+    let response;
+
+    try {
+
+      response = await fetch(
+        `${url}/storage/v1/object/${STORAGE_BUCKET}/${path}`,
+        {
+          method: "POST",
+          headers: {
+            ...authHeaders,
+            "Content-Type": contentType,
+            "x-upsert": "false"
+          },
+          body: file
+        }
+      );
+
+    } catch {
+
+      throw new Error(describeError(0));
+
+    }
+
+    if (!response.ok) {
+      throw new Error(describeError(response.status));
+    }
+
+    stored.push({
+      original_name: file.name,
+      path,
+      size: file.size,
+      type: contentType
+    });
+
+  }
+
+  let response;
+
+  try {
+
+    response = await fetch(
+      `${url}/rest/v1/${SUBMISSIONS_TABLE}`,
+      {
+        method: "POST",
+        headers: {
+          ...authHeaders,
+          "Content-Type": "application/json",
+          Prefer: "return=minimal"
+        },
+        body: JSON.stringify({
+          id: submissionId,
+          customer_name: customerName.slice(0, 100),
+          files: stored
+        })
+      }
+    );
+
+  } catch {
+
+    throw new Error(describeError(0));
+
+  }
+
+  if (!response.ok) {
+    throw new Error(describeError(response.status));
+  }
+
+  return submissionId;
+
+}

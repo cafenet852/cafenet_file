@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#f5f8f6">
+  <meta name="description" content="ارتباط با کافی‌نت البرز و ارسال آنلاین مدارک برای خدمات اینترنتی و اداری.">
+
+  <title>کافی‌نت البرز | ارتباط با ما</title>
+
+  <link rel="icon" type="image/png" href="assets/icons/favicon.png">
+  <link rel="preload" href="assets/fonts/Vazirmatn-Variable.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+
+<body>
+
+  <main class="container">
+
+    <!-- لوگو و معرفی -->
+    <header class="header">
+
+      <img
+        id="brandLogo"
+        class="brand-logo"
+        src="assets/images/logo.webp"
+        width="105"
+        height="105"
+        alt="لوگوی کافی‌نت البرز"
+      >
+
+      <h1 id="pageTitle">پیام‌رسان‌های فعال</h1>
+
+      <p id="pageIntro">
+        برای ارسال فایل، عکس و مدارک،
+        <br>
+        از طریق پیام‌رسان موردنظر با ما در ارتباط باشید.
+      </p>
+
+    </header>
+
+    <noscript>
+      <div class="notice">
+        برای استفاده از این صفحه، جاوااسکریپت مرورگر باید فعال باشد.
+        تماس تلفنی: <a href="tel:02188765066" dir="ltr">88765066</a>
+      </div>
+    </noscript>
+
+    <!-- پیام‌رسان‌ها -->
+    <section id="messengersSection">
+
+      <div id="messengersGrid" class="social-grid"></div>
+
+    </section>
+
+    <!-- بارگذاری مدارک -->
+    <section id="uploadSection" class="upload-section">
+
+      <div class="section-title" id="uploadTitle">ارسال آنلاین مدارک</div>
+
+      <div class="upload-card">
+
+        <form id="uploadForm" novalidate>
+
+          <label class="drop-zone" id="dropZone" for="fileInput">
+
+            <span class="upload-symbol" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none"
+                   stroke="currentColor" stroke-width="1.8"
+                   stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 16V4"/>
+                <path d="M7 9l5-5 5 5"/>
+                <path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/>
+              </svg>
+            </span>
+
+            <strong>فایل‌ها را اینجا رها کنید</strong>
+
+            <span class="drop-text">یا برای انتخاب فایل کلیک کنید</span>
+
+            <small id="uploadHint">
+              امکان انتخاب چند فایل وجود دارد.
+            </small>
+
+            <!-- ورودی فایل برای صفحه‌کلید و صفحه‌خوان قابل دسترس می‌ماند -->
+            <input
+              id="fileInput"
+              class="visually-hidden"
+              type="file"
+              multiple
+            >
+
+          </label>
+
+          <div id="fileList" class="file-list"></div>
+
+          <div class="field">
+
+            <label for="customerName">
+              نام و نام خانوادگی
+            </label>
+
+            <input
+              id="customerName"
+              type="text"
+              placeholder="مثلاً علی رضایی"
+              autocomplete="name"
+              maxlength="100"
+              required
+            >
+
+          </div>
+
+          <!-- فیلد تله برای ربات‌ها؛ کاربر واقعی آن را نمی‌بیند -->
+          <div class="honeypot" aria-hidden="true">
+            <label for="website">وب‌سایت</label>
+            <input id="website" name="website" type="text" tabindex="-1" autocomplete="off">
+          </div>
+
+          <button id="submitButton" class="primary-button" type="submit">
+            ارسال مدارک
+          </button>
+
+          <p id="formMessage" class="form-message" role="status" aria-live="polite"></p>
+
+        </form>
+
+      </div>
+
+    </section>
+
+    <!-- اطلاعات تماس -->
+    <section id="contactSection" class="contact-section">
+
+      <div class="section-title">
+        اطلاعات تماس و آدرس
+      </div>
+
+      <div id="contactItems" class="contact-card"></div>
+
+    </section>
+
+    <footer class="footer" id="footerText">
+      <strong>کافی‌نت البرز</strong>
+      <br>
+      همراه شما در انجام خدمات اینترنتی و اداری
+    </footer>
+
+  </main>
+
+  <script type="module" src="js/main.js"></script>
+
+</body>
+</html>
