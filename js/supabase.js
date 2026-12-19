@@ -9,9 +9,9 @@
   کلید anon عمومی است؛ امنیت واقعی با سیاست‌های RLS و Storage انجام می‌شود.
 */
 
-const SUPABASE_URL = "";
+const SUPABASE_URL = "https://adzpvcwjpofryatyyumk.supabase.co";
 
-const SUPABASE_ANON_KEY = "";
+const SUPABASE_ANON_KEY = "sb_publishable_TRg94TGF5kp0wUmBQYv0VA_J3mkvqyC";
 
 // نام bucket خصوصی برای فایل‌ها و جدول ثبت درخواست‌ها
 export const STORAGE_BUCKET = "documents";
@@ -122,10 +122,13 @@ export async function submitDocuments({ customerName, files, onProgress }) {
 
   const submissionId = createId();
 
-  const authHeaders = {
-    apikey: key,
-    Authorization: `Bearer ${key}`
-  };
+  // کلید قدیمی (anon) یک JWT است و باید در Authorization هم ارسال شود.
+  // کلید جدید (sb_publishable_...) JWT نیست و فقط در apikey فرستاده می‌شود.
+  const authHeaders = { apikey: key };
+
+  if (key.startsWith("eyJ")) {
+    authHeaders.Authorization = `Bearer ${key}`;
+  }
 
   const stored = [];
 
