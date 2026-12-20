@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex, nofollow">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src https://adzpvcwjpofryatyyumk.supabase.co; base-uri 'none'; form-action 'self'">
+
+  <title>پنل مدیریت | کافی‌نت البرز</title>
+
+  <link rel="icon" type="image/png" href="../assets/icons/favicon.png">
+  <link rel="preload" href="../assets/fonts/Vazirmatn-Variable.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="css/admin.css">
+
+  <!-- تنظیم پوستهٔ روشن/تیره قبل از نمایش صفحه (جلوگیری از چشمک‌زدن) -->
+  <script src="js/theme-init.js"></script>
+</head>
+
+<body>
+
+  <!-- ورود -->
+  <main id="loginView" class="login" hidden>
+
+    <form id="loginForm" class="login-card" novalidate>
+
+      <div class="brand login-brand">
+        <div class="brand-icon" data-icon="cube"></div>
+        <div>
+          <h1>کافی‌نت البرز</h1>
+          <small>ورود به پنل مدیریت</small>
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label for="loginEmail">ایمیل</label>
+        <input id="loginEmail" type="email" dir="ltr" autocomplete="username" required>
+      </div>
+
+      <div class="form-group">
+        <label for="loginPassword">رمز عبور</label>
+        <input id="loginPassword" type="password" dir="ltr" autocomplete="current-password" required>
+      </div>
+
+      <p id="loginError" class="form-error" role="alert"></p>
+
+      <button id="loginButton" class="primary wide" type="submit">ورود</button>
+
+    </form>
+
+  </main>
+
+  <!-- پنل -->
+  <div class="app" id="appShell" hidden>
+
+    <aside class="sidebar" id="sidebar">
+
+      <div class="brand">
+        <div class="brand-icon" data-icon="cube"></div>
+        <div>
+          <h3>کافی‌نت البرز</h3>
+          <small>مدیریت مدارک</small>
+        </div>
+      </div>
+
+      <nav aria-label="منوی اصلی">
+
+        <div class="menu-title">منوی اصلی</div>
+
+        <a class="nav" href="#dashboard" data-route="dashboard">
+          <span class="ico" data-icon="dashboard"></span>داشبورد
+        </a>
+
+        <a class="nav" href="#requests" data-route="requests">
+          <span class="ico" data-icon="files"></span>مدیریت مدارک
+          <span class="nav-count" id="navCount" hidden></span>
+        </a>
+
+        <div class="menu-title">حساب</div>
+
+        <a class="nav" href="#account" data-route="account">
+          <span class="ico" data-icon="user"></span>حساب کاربری
+        </a>
+
+      </nav>
+
+      <div class="sidebar-bottom">
+        <span class="email" id="sidebarEmail" dir="ltr"></span>
+        <button id="logoutBtn" class="secondary wide" type="button">
+          <span data-icon="logout"></span>خروج از پنل
+        </button>
+      </div>
+
+    </aside>
+
+    <div class="backdrop" id="sidebarBackdrop" hidden></div>
+
+    <main class="main">
+
+      <header class="topbar">
+
+        <div class="topbar-title">
+          <button class="icon-btn mobile-menu" id="menuToggle" type="button" aria-label="باز کردن منو" data-icon="menu"></button>
+          <h2 id="pageTitle">داشبورد</h2>
+        </div>
+
+        <div class="top-actions">
+
+          <button class="icon-btn" id="themeBtn" type="button" aria-label="تغییر پوسته"></button>
+
+          <button class="icon-btn" id="bellBtn" type="button" aria-label="درخواست‌های جدید">
+            <span data-icon="bell"></span>
+            <span class="dot" id="bellDot" hidden></span>
+          </button>
+
+          <div class="profile">
+            <div class="avatar" id="avatar">م</div>
+            <div class="profile-text">
+              <strong>مدیر سایت</strong>
+              <small>مدیر کل</small>
+            </div>
+          </div>
+
+        </div>
+
+      </header>
+
+      <div id="view" tabindex="-1"></div>
+
+    </main>
+
+  </div>
+
+  <!-- جزئیات درخواست -->
+  <aside class="drawer" id="drawer" role="dialog" aria-modal="true" aria-labelledby="drawerTitle" inert>
+    <header class="drawer-head">
+      <div>
+        <h3 id="drawerTitle"></h3>
+        <small class="muted" id="drawerSub"></small>
+      </div>
+      <button class="icon-btn" id="drawerClose" type="button" aria-label="بستن" data-icon="close"></button>
+    </header>
+    <div class="drawer-body" id="drawerBody"></div>
+  </aside>
+  <div class="backdrop" id="drawerBackdrop" hidden></div>
+
+  <!-- پنجرهٔ تأیید -->
+  <dialog id="confirmDialog" class="dialog" aria-labelledby="confirmTitle">
+    <form method="dialog">
+      <h3 id="confirmTitle"></h3>
+      <p id="confirmText"></p>
+      <div class="dialog-actions">
+        <button class="secondary" value="cancel">انصراف</button>
+        <button class="primary" id="confirmOk" value="ok"></button>
+      </div>
+    </form>
+  </dialog>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="js/vendor/supabase.js"></script>
+  <script type="module" src="js/main.js"></script>
+
+</body>
+</html>
