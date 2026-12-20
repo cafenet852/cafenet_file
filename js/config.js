@@ -91,13 +91,13 @@ export const SITE_CONFIG = {
 
     title: "ارسال آنلاین مدارک",
 
-    hint: "حداکثر ۱۰ فایل، هر فایل تا ۲۰ مگابایت. فرمت‌های مجاز: PDF، تصویر، Word، Excel، PowerPoint، TXT و ZIP.",
+    hint: "حداکثر ۱۰ فایل، هر فایل تا ۱۰۰ مگابایت. فرمت‌های مجاز: PDF، تصویر، Word، Excel، PowerPoint، TXT و ZIP.",
 
     multiple: true,
 
     maxFiles: 10,
 
-    maxFileSizeMB: 20,
+    maxFileSizeMB: 100,
 
     // فقط این فرمت‌ها مجاز هستند. آرایه خالی یعنی همه فرمت‌ها (پیشنهاد نمی‌شود).
     // اگر فرمتی را اضافه کردید، در Supabase هم باید همین فرمت (MIME) مجاز شود.

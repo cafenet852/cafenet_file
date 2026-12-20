@@ -14,6 +14,18 @@ export function initializeUpload({ config }) {
   const honeypot = document.querySelector("#website");
   const submitButton = document.querySelector("#submitButton");
 
+  const uploadCard = form.closest(".upload-card");
+  const statusPanel = document.querySelector("#uploadStatus");
+  const statSelected = document.querySelector("#statSelected");
+  const statSize = document.querySelector("#statSize");
+  const statSent = document.querySelector("#statSent");
+  const progress = document.querySelector("#progress");
+  const progressLabel = document.querySelector("#progressLabel");
+  const progressPercent = document.querySelector("#progressPercent");
+  const progressTrack = document.querySelector("#progressTrack");
+  const progressFill = document.querySelector("#progressFill");
+  const progressDetail = document.querySelector("#progressDetail");
+
   const allowedExtensions = config.allowedExtensions || [];
   const numberFormat = new Intl.NumberFormat("fa-IR", {
     maximumFractionDigits: 1
@@ -21,6 +33,9 @@ export function initializeUpload({ config }) {
 
   let selectedFiles = [];
   let isSending = false;
+
+  // نتیجهٔ آخرین ارسال برای نمایش در بالای کادر
+  let sentInfo = null;
 
   input.multiple = config.multiple !== false;
 
@@ -81,10 +96,63 @@ export function initializeUpload({ config }) {
 
   }
 
+  // ---------- اطلاعات بالای کادر ----------
+  function renderStats() {
+
+    const totalBytes = selectedFiles.reduce((sum, file) => sum + file.size, 0);
+
+    statSelected.textContent =
+      toFa(selectedFiles.length) + " از " + toFa(config.maxFiles);
+
+    statSize.textContent = selectedFiles.length ? formatSize(totalBytes) : "۰";
+
+    statSent.textContent = sentInfo
+      ? toFa(sentInfo.done) + " از " + toFa(sentInfo.total)
+      : "—";
+
+  }
+
+  // ---------- نوار پیشرفت ----------
+  function setProgress({ percent, label, detail, state }) {
+
+    const value = Math.max(0, Math.min(100, Math.round(percent)));
+
+    progress.hidden = false;
+
+    progress.classList.toggle("is-active", state === "active");
+    progress.classList.toggle("is-done", state === "done");
+    progress.classList.toggle("is-error", state === "error");
+
+    progressFill.style.width = value + "%";
+
+    progressTrack.setAttribute("aria-valuenow", String(value));
+
+    progressLabel.textContent = label;
+    progressPercent.textContent = toFa(value) + "٪";
+    progressDetail.textContent = detail || "";
+
+  }
+
+  function hideProgress() {
+
+    progress.hidden = true;
+
+    progress.classList.remove("is-active", "is-done", "is-error");
+
+    progressFill.style.width = "0%";
+
+  }
+
   // اضافه کردن فایل‌ها
   function addFiles(files) {
 
     const errors = [];
+
+    // با انتخاب فایل جدید، نتیجهٔ ارسال قبلی پاک می‌شود
+    if (sentInfo || !progress.hidden) {
+      sentInfo = null;
+      hideProgress();
+    }
 
     for (const file of Array.from(files)) {
 
@@ -190,12 +258,18 @@ export function initializeUpload({ config }) {
 
     }).join("");
 
+    renderStats();
+
   }
 
   // قفل کردن فرم هنگام ارسال
   function setSending(value) {
 
     isSending = value;
+
+    uploadCard.classList.toggle("is-sending", value);
+
+    nameInput.disabled = value;
 
     submitButton.disabled = value;
 
@@ -204,6 +278,18 @@ export function initializeUpload({ config }) {
       : "ارسال مدارک";
 
   }
+
+  // هشدار هنگام بستن صفحه در حین ارسال
+  window.addEventListener("beforeunload", event => {
+
+    if (isSending) {
+      event.preventDefault();
+      event.returnValue = "";
+    }
+
+  });
+
+  renderStats();
 
   // انتخاب فایل از دستگاه
   input.addEventListener("change", event => {
@@ -338,29 +424,78 @@ export function initializeUpload({ config }) {
 
     setSending(true);
 
+    const total = selectedFiles.length;
+
+    sentInfo = { done: 0, total };
+
+    renderStats();
+
+    setProgress({
+      percent: 0,
+      label: "در حال آماده‌سازی ارسال...",
+      detail: "",
+      state: "active"
+    });
+
+    statusPanel.scrollIntoView({ behavior: "smooth", block: "nearest" });
+
+    showMessage("");
+
     try {
 
       await submitDocuments({
         customerName,
         files: selectedFiles,
-        onProgress: (current, total) => {
+        onProgress: info => {
 
-          showMessage(
-            `در حال ارسال فایل ${toFa(current)} از ${toFa(total)}...`
-          );
+          sentInfo = { done: info.completedFiles, total: info.fileCount };
+
+          renderStats();
+
+          // تا پایان ثبت نهایی، حداکثر ۹۹٪ نشان داده می‌شود
+          const percent = info.totalBytes
+            ? Math.min(99, (info.loadedBytes / info.totalBytes) * 100)
+            : 0;
+
+          setProgress({
+            percent,
+            label:
+              "در حال ارسال فایل " + toFa(info.fileIndex) +
+              " از " + toFa(info.fileCount),
+            detail:
+              info.fileName + " · " +
+              formatSize(info.loadedBytes) + " از " +
+              formatSize(info.totalBytes),
+            state: "active"
+          });
 
         }
       });
 
+      sentInfo = { done: total, total };
+
+      setProgress({
+        percent: 100,
+        label: "همهٔ فایل‌ها ارسال شد",
+        detail: "مدارک شما با موفقیت ثبت شد.",
+        state: "done"
+      });
+
       selectedFiles = [];
 
-      renderFiles();
-
       nameInput.value = "";
+
+      renderFiles();
 
       showMessage("مدارک شما با موفقیت ارسال شد.");
 
     } catch (error) {
+
+      progress.classList.remove("is-active");
+      progress.classList.add("is-error");
+
+      progressLabel.textContent = "ارسال کامل نشد";
+      progressDetail.textContent = "فایل‌های انتخاب‌شده حفظ شده‌اند؛ دوباره تلاش کنید.";
 
       showMessage(
         error.message || "ارسال انجام نشد. دوباره تلاش کنید.",

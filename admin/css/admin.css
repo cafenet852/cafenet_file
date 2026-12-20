@@ -970,3 +970,112 @@ tr:last-child td {
     animation-duration: .01ms !important;
   }
 }
+
+/* ---------- نوار پیشرفت دانلود ---------- */
+.progress-slot:not(:empty) {
+  margin-bottom: 12px;
+}
+
+.dl-progress {
+  padding: 12px 13px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--bg);
+}
+
+.dl-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 9px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.dl-percent {
+  color: var(--green);
+  font-variant-numeric: tabular-nums;
+}
+
+.dl-track {
+  position: relative;
+  height: 8px;
+  border-radius: 99px;
+  background: var(--border);
+  overflow: hidden;
+}
+
+.dl-fill {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 0;
+  border-radius: 99px;
+  background: var(--green);
+  transition: width .3s ease, background-color .3s ease;
+  overflow: hidden;
+}
+
+/* برق ملایم روی نوار هنگام دانلود */
+.dl-progress.is-active .dl-fill::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(100deg, transparent 0%, rgba(255, 255, 255, .5) 50%, transparent 100%);
+  transform: translateX(120%);
+  animation: dl-shimmer 1.4s ease-in-out infinite;
+}
+
+.dl-progress.is-error .dl-fill {
+  background: var(--danger);
+}
+
+.dl-progress.is-error .dl-percent {
+  color: var(--danger);
+}
+
+.dl-foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  margin-top: 9px;
+}
+
+.dl-detail {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  color: var(--muted);
+  unicode-bidi: plaintext;
+}
+
+.dl-cancel {
+  border: 0;
+  background: transparent;
+  color: var(--danger);
+  font-size: 11px;
+  padding: 4px 8px;
+  border-radius: 7px;
+}
+
+.dl-cancel:hover:not(:disabled) {
+  background: var(--danger-bg);
+}
+
+@keyframes dl-shimmer {
+  to {
+    transform: translateX(-120%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dl-progress.is-active .dl-fill::after {
+    animation: none;
+  }
+}

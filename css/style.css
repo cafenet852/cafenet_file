@@ -259,6 +259,135 @@ body {
   height: 20px;
 }
 
+/* ---------- Upload status & progress ---------- */
+.upload-status {
+  margin-bottom: 14px;
+}
+
+.stat-chips {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.stat-chip {
+  padding: 9px 8px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: #f8fbf9;
+  text-align: center;
+  display: grid;
+  gap: 2px;
+}
+
+.stat-chip span {
+  font-size: 10px;
+  color: var(--muted);
+}
+
+.stat-chip strong {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--green-dark);
+}
+
+.progress {
+  margin-top: 12px;
+  padding: 12px 13px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--white);
+}
+
+.progress-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #293a32;
+}
+
+.progress-head strong {
+  color: var(--green);
+  font-variant-numeric: tabular-nums;
+}
+
+.progress-track {
+  position: relative;
+  height: 8px;
+  border-radius: 99px;
+  background: #e6f0ea;
+  overflow: hidden;
+}
+
+.progress-fill {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 0;
+  border-radius: 99px;
+  background: linear-gradient(90deg, #2f9c7c, var(--green));
+  transition: width .3s ease, background-color .3s ease;
+  overflow: hidden;
+}
+
+/* برق ملایم روی نوار هنگام ارسال */
+.progress.is-active .progress-fill::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    100deg,
+    transparent 0%,
+    rgba(255, 255, 255, .55) 50%,
+    transparent 100%
+  );
+  transform: translateX(120%);
+  animation: shimmer 1.4s ease-in-out infinite;
+}
+
+.progress.is-done .progress-fill {
+  background: var(--green);
+}
+
+.progress.is-error .progress-fill {
+  background: var(--danger);
+}
+
+.progress.is-error .progress-head strong {
+  color: var(--danger);
+}
+
+.progress-detail {
+  display: block;
+  margin-top: 8px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  color: var(--muted);
+  unicode-bidi: plaintext;
+}
+
+.upload-card.is-sending .drop-zone {
+  opacity: .55;
+  pointer-events: none;
+}
+
+.upload-card.is-sending .remove-file {
+  visibility: hidden;
+}
+
+@keyframes shimmer {
+  to {
+    transform: translateX(-120%);
+  }
+}
+
 .file-list {
   display: grid;
   gap: 8px;
@@ -559,5 +688,9 @@ body {
   *, *::before, *::after {
     animation-duration: .01ms !important;
     transition-duration: .01ms !important;
+  }
+
+  .progress.is-active .progress-fill::after {
+    animation: none;
   }
 }

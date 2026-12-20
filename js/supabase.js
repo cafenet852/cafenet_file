@@ -111,10 +111,83 @@ function describeError(status) {
 
 }
 
+// ارسال یک فایل با XMLHttpRequest تا درصد پیشرفت واقعی در دسترس باشد
+// (fetch پیشرفت ارسال را گزارش نمی‌دهد)
+function uploadWithProgress({ url, headers, body, onProgress }) {
+
+  return new Promise((resolve, reject) => {
+
+    const request = new XMLHttpRequest();
+
+    const fail = status => {
+      const error = new Error(describeError(status));
+      error.status = status;
+      reject(error);
+    };
+
+    request.open("POST", url);
+
+    Object.entries(headers).forEach(([name, value]) =>
+      request.setRequestHeader(name, value)
+    );
+
+    request.upload.onprogress = event => {
+      if (event.lengthComputable) onProgress(event.loaded);
+    };
+
+    request.onload = () => {
+      if (request.status >= 200 && request.status < 300) {
+        resolve();
+      } else {
+        fail(request.status);
+      }
+    };
+
+    request.onerror = () => fail(0);
+    request.ontimeout = () => fail(0);
+    request.onabort = () => fail(0);
+
+    request.send(body);
+
+  });
+
+}
+
+const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+// تا ۲ بار تلاش مجدد فقط برای قطعی اتصال یا خطای سرور
+async function uploadWithRetry(options, retries = 2) {
+
+  for (let attempt = 0; ; attempt++) {
+
+    try {
+
+      return await uploadWithProgress(options);
+
+    } catch (error) {
+
+      const retryable = error.status === 0 || error.status >= 500;
+
+      if (!retryable || attempt >= retries) throw error;
+
+      options.onProgress(0);
+
+      await wait(1500 * (attempt + 1));
+
+    }
+
+  }
+
+}
+
 /*
   ارسال مدارک:
   فایل‌ها با نام تصادفی داخل پوشه‌ای به نام شناسه درخواست ذخیره می‌شوند
   و در پایان، نام مشتری و فهرست فایل‌ها در جدول ثبت می‌شود.
+
+  onProgress({ fileIndex, fileCount, completedFiles,
+               loadedBytes, totalBytes, fileName })
+  برای هر تغییر در پیشرفت صدا زده می‌شود.
 */
 export async function submitDocuments({ customerName, files, onProgress }) {
 
@@ -130,7 +203,26 @@ export async function submitDocuments({ customerName, files, onProgress }) {
     authHeaders.Authorization = `Bearer ${key}`;
   }
 
+  const totalBytes = files.reduce((sum, file) => sum + file.size, 0);
+
+  let doneBytes = 0;
+
   const stored = [];
+
+  const report = (index, loaded, completedFiles) => {
+
+    if (!onProgress) return;
+
+    onProgress({
+      fileIndex: index + 1,
+      fileCount: files.length,
+      completedFiles,
+      loadedBytes: Math.min(doneBytes + loaded, totalBytes),
+      totalBytes,
+      fileName: files[index].name
+    });
+
+  };
 
   for (let index = 0; index < files.length; index++) {
 
@@ -145,36 +237,22 @@ export async function submitDocuments({ customerName, files, onProgress }) {
     const contentType =
       file.type || MIME_BY_EXTENSION[extension] || "application/octet-stream";
 
-    if (onProgress) {
-      onProgress(index + 1, files.length);
-    }
+    report(index, 0, index);
 
-    let response;
+    await uploadWithRetry({
+      url: `${url}/storage/v1/object/${STORAGE_BUCKET}/${path}`,
+      headers: {
+        ...authHeaders,
+        "Content-Type": contentType,
+        "x-upsert": "false"
+      },
+      body: file,
+      onProgress: loaded => report(index, loaded, index)
+    });
 
-    try {
+    doneBytes += file.size;
 
-      response = await fetch(
-        `${url}/storage/v1/object/${STORAGE_BUCKET}/${path}`,
-        {
-          method: "POST",
-          headers: {
-            ...authHeaders,
-            "Content-Type": contentType,
-            "x-upsert": "false"
-          },
-          body: file
-        }
-      );
-
-    } catch {
-
-      throw new Error(describeError(0));
-
-    }
-
-    if (!response.ok) {
-      throw new Error(describeError(response.status));
-    }
+    report(index, 0, index + 1);
 
     stored.push({
       original_name: file.name,

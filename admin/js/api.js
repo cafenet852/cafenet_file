@@ -138,13 +138,12 @@ export async function deleteRequest(request) {
 }
 
 // ---------- لینک دانلود کوتاه‌مدت ----------
+// این لینک فقط هنگام شروع درخواست بررسی می‌شود؛ دانلودهای طولانی قطع نمی‌شوند.
 export async function getDownloadUrl(file) {
 
   const { data, error } = await client.storage
     .from(BUCKET)
-    .createSignedUrl(file.path, SIGNED_URL_SECONDS, {
-      download: encodeURIComponent(file.original_name || "file")
-    });
+    .createSignedUrl(file.path, SIGNED_URL_SECONDS);
 
   if (error || !data) throw apiError(error, "ساخت لینک دانلود انجام نشد.");
 

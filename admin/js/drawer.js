@@ -1,4 +1,6 @@
-import { deleteRequest, getDownloadUrl, updateRequest } from "./api.js";
+import { deleteRequest, updateRequest } from "./api.js";
+import { downloadFolder, downloadSingle, supportsFolderPicker } from "./downloader.js";
+import { createProgress } from "./progress.js";
 import { initIcons } from "./icons.js";
 import {
   $,
@@ -29,60 +31,26 @@ function extensionOf(name) {
 
 }
 
-function startDownload(url) {
+// دانلود فعال (برای لغو هنگام بستن پنل)
+let activeController = null;
 
-  const link = document.createElement("a");
+function describeProgress(info) {
 
-  link.href = url;
-  link.rel = "noopener";
+  const percent = info.totalBytes
+    ? (info.loadedBytes / info.totalBytes) * 100
+    : 0;
 
-  document.body.append(link);
-  link.click();
-  link.remove();
-
-}
-
-const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
-
-async function downloadOne(file, button) {
-
-  button.disabled = true;
-
-  try {
-    startDownload(await getDownloadUrl(file));
-  } catch (error) {
-    toast(error.message, true);
-  } finally {
-    button.disabled = false;
-  }
-
-}
-
-async function downloadAll(button) {
-
-  button.disabled = true;
-
-  try {
-
-    for (const file of current.files) {
-
-      startDownload(await getDownloadUrl(file));
-
-      await wait(600);
-
-    }
-
-    toast("اگر مرورگر چند دانلود را مسدود کرد، اجازه بدهید.");
-
-  } catch (error) {
-
-    toast(error.message, true);
-
-  } finally {
-
-    button.disabled = false;
-
-  }
+  return {
+    percent,
+    label:
+      info.fileCount > 1
+        ? "در حال دانلود فایل " + faNumber(info.fileIndex) +
+          " از " + faNumber(info.fileCount)
+        : "در حال دانلود فایل",
+    detail:
+      info.fileName + " · " +
+      formatSize(info.loadedBytes) + " از " + formatSize(info.totalBytes)
+  };
 
 }
 
@@ -138,17 +106,108 @@ function render() {
 
   });
 
-  // فایل‌ها
+  // فایل‌ها و دانلود
+  const progressSlot = h("div", { class: "progress-slot" });
+
+  const downloadButtons = [];
+
+  let hideTimer = null;
+
+  async function runDownload(task) {
+
+    if (activeController) return;
+
+    clearTimeout(hideTimer);
+
+    const controller = new AbortController();
+
+    activeController = controller;
+
+    downloadButtons.forEach(button => { button.disabled = true; });
+
+    const progress = createProgress({ onCancel: () => controller.abort() });
+
+    progressSlot.replaceChildren(progress.element);
+
+    try {
+
+      const result = await task({
+        signal: controller.signal,
+        onProgress: info => progress.update(describeProgress(info))
+      });
+
+      progress.done(result.message);
+
+      toast(result.message);
+
+      hideTimer = setTimeout(() => progressSlot.replaceChildren(), 8000);
+
+    } catch (error) {
+
+      if (error && error.name === "AbortError") {
+
+        progress.cancelled();
+
+        hideTimer = setTimeout(() => progressSlot.replaceChildren(), 3000);
+
+      } else {
+
+        progress.fail(error && error.message
+          ? error.message
+          : "دانلود انجام نشد. دوباره تلاش کنید.");
+
+      }
+
+    } finally {
+
+      if (activeController === controller) activeController = null;
+
+      downloadButtons.forEach(button => { button.disabled = false; });
+
+    }
+
+  }
+
+  const folderMode = supportsFolderPicker();
+
   const downloadAllButton = h(
     "button",
-    { class: "secondary", type: "button" },
+    {
+      class: "secondary",
+      type: "button",
+      title: folderMode
+        ? "فایل‌ها داخل پوشه‌ای به نام مشتری ذخیره می‌شوند"
+        : "فایل‌ها داخل یک ZIP با نام مشتری دانلود می‌شوند"
+    },
     h("span", { "data-icon": "download" }),
-    "دانلود همهٔ فایل‌ها"
+    folderMode ? "دانلود همه در یک پوشه" : "دانلود همه (ZIP)"
   );
 
-  downloadAllButton.addEventListener("click", () =>
-    downloadAll(downloadAllButton)
-  );
+  downloadButtons.push(downloadAllButton);
+
+  downloadAllButton.addEventListener("click", () => {
+
+    const customer = current.customer_name;
+    const files = current.files;
+
+    runDownload(async ({ signal, onProgress }) => {
+
+      const result = await downloadFolder({
+        customerName: customer,
+        files,
+        signal,
+        onProgress
+      });
+
+      return {
+        message: result.mode === "folder"
+          ? faNumber(result.count) + " فایل در پوشهٔ «" + result.folderName + "» ذخیره شد."
+          : "فایل «" + result.folderName + ".zip» دانلود شد."
+      };
+
+    });
+
+  });
 
   const fileList = current.files.length
     ? current.files.map(file => {
@@ -163,7 +222,17 @@ function render() {
           }
         );
 
-        button.addEventListener("click", () => downloadOne(file, button));
+        downloadButtons.push(button);
+
+        button.addEventListener("click", () =>
+          runDownload(async ({ signal, onProgress }) => {
+
+            const result = await downloadSingle(file, { signal, onProgress });
+
+            return { message: "«" + result.name + "» دانلود شد." };
+
+          })
+        );
 
         return h(
           "div",
@@ -277,6 +346,7 @@ function render() {
       { class: "drawer-section" },
       h("div", { class: "section-head" }, h("h4", {}, "فایل‌ها"),
         current.files.length > 1 ? downloadAllButton : null),
+      progressSlot,
       h("div", { class: "file-items" }, fileList)
     ),
     h(
@@ -318,6 +388,9 @@ export function openDrawer(request, callbacks = {}) {
 }
 
 export function close() {
+
+  // بستن پنل، دانلود در حال انجام را لغو می‌کند
+  if (activeController) activeController.abort();
 
   const element = drawer();
 
