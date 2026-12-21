@@ -91,7 +91,7 @@ export const SITE_CONFIG = {
 
     title: "ارسال آنلاین مدارک",
 
-    hint: "حداکثر ۱۰۰ فایل، هر فایل تا ۱۰۰ مگابایت. فرمت‌های مجاز: <br> \n PDF، Word، Excel، PowerPoint، TXT, ZIP...",
+    hint: "حداکثر ۱۰۰ فایل، هر فایل تا ۱۰۰ مگابایت. فرمت‌های مجاز: \n PDF، JPG، JPEG، PNG، DOC، DOCX، TIF، XLS، XLSX، ZIP",
 
     multiple: true,
 
