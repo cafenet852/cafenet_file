@@ -62,7 +62,11 @@ export function initializeUpload({ config }) {
       return toFa(bytes / 1024) + " کیلوبایت";
     }
 
-    return toFa(bytes / (1024 * 1024)) + " مگابایت";
+    if (bytes < 1024 * 1024 * 1024) {
+      return toFa(bytes / (1024 * 1024)) + " مگابایت";
+    }
+
+    return toFa(bytes / (1024 * 1024 * 1024)) + " گیگابایت";
 
   }
 
@@ -104,7 +108,12 @@ export function initializeUpload({ config }) {
     statSelected.textContent =
       toFa(selectedFiles.length) + " از " + toFa(config.maxFiles);
 
-    statSize.textContent = selectedFiles.length ? formatSize(totalBytes) : "۰";
+    // اگر سقف مجموع تعریف شده باشد، «از ...» هم نمایش داده می‌شود
+    statSize.textContent =
+      (selectedFiles.length ? formatSize(totalBytes) : "۰") +
+      (config.maxTotalSizeMB
+        ? " از " + toFa(config.maxTotalSizeMB) + " مگابایت"
+        : "");
 
     statSent.textContent = sentInfo
       ? toFa(sentInfo.done) + " از " + toFa(sentInfo.total)
@@ -190,6 +199,25 @@ export function initializeUpload({ config }) {
 
       if (duplicate) continue;
 
+      // بررسی مجموع حجم همهٔ فایل‌های این ارسال
+      const currentTotal = selectedFiles.reduce(
+        (sum, item) => sum + item.size,
+        0
+      );
+
+      if (
+        config.maxTotalSizeMB &&
+        currentTotal + file.size > config.maxTotalSizeMB * 1024 * 1024
+      ) {
+
+        errors.push(
+          `با افزودن ${file.name}، مجموع حجم از ${toFa(config.maxTotalSizeMB)} مگابایت بیشتر می‌شود.`
+        );
+
+        continue;
+
+      }
+
       // بررسی تعداد
       if (selectedFiles.length >= config.maxFiles) {
 
@@ -208,7 +236,14 @@ export function initializeUpload({ config }) {
     renderFiles();
 
     // با هر انتخاب جدید، پیام قبلی پاک می‌شود
-    showMessage(errors.join(" "), errors.length > 0);
+    // اگر خطاها زیاد بود، فقط سه مورد اول و تعداد بقیه نمایش داده می‌شود
+    const shown = errors.slice(0, 3);
+
+    if (errors.length > 3) {
+      shown.push(`و ${toFa(errors.length - 3)} مورد دیگر.`);
+    }
+
+    showMessage(shown.join(" "), errors.length > 0);
 
   }
 

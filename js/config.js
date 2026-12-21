@@ -1,3 +1,29 @@
+// ---------- محدودیت‌های بارگذاری (متن راهنما از همین مقادیر ساخته می‌شود) ----------
+// حداکثر تعداد فایل در هر ارسال
+const MAX_FILES = 100;
+
+// سقف حجم هر فایل (مگابایت)
+const MAX_FILE_MB = 100;
+
+// سقف مجموع حجم همهٔ فایل‌های یک ارسال (مگابایت).
+// null یعنی بدون سقف مجموع؛ برای محدود کردن، یک عدد بگذارید (مثلاً 500).
+const MAX_TOTAL_MB = null;
+
+// فقط این فرمت‌ها مجاز هستند. آرایه خالی یعنی همه فرمت‌ها (پیشنهاد نمی‌شود).
+// اگر فرمتی را اضافه کردید، در Supabase هم باید همین فرمت (MIME) مجاز شود
+// و در js/supabase.js هم به MIME_BY_EXTENSION اضافه شود.
+const ALLOWED_EXTENSIONS = [
+  "pdf",
+  "jpg", "jpeg", "png", "tif", "tiff", "webp",
+  "doc", "docx",
+  "xls", "xlsx",
+  "ppt", "pptx",
+  "txt",
+  "zip"
+];
+
+const faNumber = value => value.toLocaleString("fa-IR");
+
 export const SITE_CONFIG = {
 
   // تنظیمات عمومی
@@ -91,25 +117,23 @@ export const SITE_CONFIG = {
 
     title: "ارسال آنلاین مدارک",
 
-    hint: "حداکثر ۱۰۰ فایل، هر فایل تا ۱۰۰ مگابایت. فرمت‌های مجاز: \n PDF، JPG، JPEG، PNG، DOC، DOCX، TIF، XLS، XLSX، ZIP",
+    hint:
+      `حداکثر ${faNumber(MAX_FILES)} فایل، هر فایل تا ${faNumber(MAX_FILE_MB)} مگابایت` +
+      (MAX_TOTAL_MB ? `، مجموع حجم تا ${faNumber(MAX_TOTAL_MB)} مگابایت` : "") +
+      ".\nفرمت‌های مجاز: " +
+      ALLOWED_EXTENSIONS.map(ext => ext.toUpperCase()).join("، "),
 
     multiple: true,
 
-    maxFiles: 100,
+    maxFiles: MAX_FILES,
 
-    maxFileSizeMB: 100,
+    // سقف حجم هر فایل
+    maxFileSizeMB: MAX_FILE_MB,
 
-    // فقط این فرمت‌ها مجاز هستند. آرایه خالی یعنی همه فرمت‌ها (پیشنهاد نمی‌شود).
-    // اگر فرمتی را اضافه کردید، در Supabase هم باید همین فرمت (MIME) مجاز شود.
-    allowedExtensions: [
-      "pdf",
-      "jpg", "jpeg", "png", "webp",
-      "doc", "docx", "tif",
-      "xls", "xlsx",
-      "ppt", "pptx",
-      "txt",
-      "zip"
-    ]
+    // سقف مجموع حجم فایل‌های یک ارسال (null = بدون سقف)
+    maxTotalSizeMB: MAX_TOTAL_MB,
+
+    allowedExtensions: ALLOWED_EXTENSIONS
 
   },
 

@@ -24,6 +24,8 @@ const MIME_BY_EXTENSION = {
   jpeg: "image/jpeg",
   png: "image/png",
   webp: "image/webp",
+  tif: "image/tiff",
+  tiff: "image/tiff",
   doc: "application/msword",
   docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
   xls: "application/vnd.ms-excel",
