@@ -66,7 +66,7 @@ export const SITE_CONFIG = {
     {
       id: "rubika",
       label: "روبیکا",
-      enabled: false,
+      enabled: true,
       accent: "#16A36A",
       description: "ارسال فایل به روبیکا کلیک کنید",
       url: "https://rubika.ir/cafenet852",
@@ -76,7 +76,7 @@ export const SITE_CONFIG = {
     {
       id: "whatsapp",
       label: "واتساپ",
-      enabled: false,
+      enabled: true,
       accent: "#25D366",
       description: "ارسال فایل به واتساپ کلیک کنید",
       url: "https://wa.me/989102172528",
@@ -104,7 +104,7 @@ export const SITE_CONFIG = {
     allowedExtensions: [
       "pdf",
       "jpg", "jpeg", "png", "webp",
-      "doc", "docx",
+      "doc", "docx", "tif",
       "xls", "xlsx",
       "ppt", "pptx",
       "txt",
