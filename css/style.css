@@ -699,3 +699,7 @@ body {
     animation: none;
   }
 }
+
+#uploadHint {
+    white-space: pre-line;
+}
