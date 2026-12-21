@@ -66,7 +66,7 @@ export const SITE_CONFIG = {
     {
       id: "rubika",
       label: "روبیکا",
-      enabled: true,
+      enabled: false,
       accent: "#16A36A",
       description: "ارسال فایل به روبیکا کلیک کنید",
       url: "https://rubika.ir/cafenet852",
@@ -76,7 +76,7 @@ export const SITE_CONFIG = {
     {
       id: "whatsapp",
       label: "واتساپ",
-      enabled: true,
+      enabled: false,
       accent: "#25D366",
       description: "ارسال فایل به واتساپ کلیک کنید",
       url: "https://wa.me/989102172528",
@@ -91,7 +91,7 @@ export const SITE_CONFIG = {
 
     title: "ارسال آنلاین مدارک",
 
-    hint: "حداکثر ۱۰ فایل، هر فایل تا ۱۰۰ مگابایت. فرمت‌های مجاز: PDF، تصویر، Word، Excel، PowerPoint، TXT و ZIP.",
+    hint: "حداکثر ۱۰۰ فایل، هر فایل تا ۱۰۰ مگابایت. فرمت‌های مجاز: <br> \n PDF، Word، Excel، PowerPoint، TXT, ZIP...",
 
     multiple: true,
 
