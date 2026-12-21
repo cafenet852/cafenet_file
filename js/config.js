@@ -95,7 +95,7 @@ export const SITE_CONFIG = {
 
     multiple: true,
 
-    maxFiles: 10,
+    maxFiles: 100,
 
     maxFileSizeMB: 100,
 
