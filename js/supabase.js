@@ -95,21 +95,30 @@ function getExtension(name) {
 
 }
 
-function describeError(status) {
+function describeError(status, serverMessage = "") {
+
+  // کد و پیام سرور برای تشخیص علت، کنار متن فارسی نمایش داده می‌شود
+  const detail = status
+    ? ` (خطای ${status}${serverMessage ? ": " + serverMessage : ""})`
+    : "";
 
   if (status === 401 || status === 403) {
-    return "دسترسی ارسال فایل مجاز نیست. لطفاً با کافی‌نت تماس بگیرید.";
+    return "دسترسی ارسال فایل مجاز نیست. لطفاً با کافی‌نت تماس بگیرید." + detail;
   }
 
   if (status === 413) {
-    return "حجم فایل برای سرور زیاد است.";
+    return "حجم فایل برای سرور زیاد است." + detail;
   }
 
   if (status === 415) {
-    return "فرمت یکی از فایل‌ها پذیرفته نشد.";
+    return "فرمت یکی از فایل‌ها پذیرفته نشد." + detail;
   }
 
-  return "ارسال انجام نشد. اتصال اینترنت را بررسی کنید و دوباره تلاش کنید.";
+  if (status === 0) {
+    return "ارسال انجام نشد. اتصال اینترنت را بررسی کنید و دوباره تلاش کنید.";
+  }
+
+  return "ارسال انجام نشد." + detail;
 
 }
 
@@ -121,10 +130,27 @@ function uploadWithProgress({ url, headers, body, onProgress }) {
 
     const request = new XMLHttpRequest();
 
-    const fail = status => {
-      const error = new Error(describeError(status));
+    const fail = (status, serverMessage = "") => {
+      const error = new Error(describeError(status, serverMessage));
       error.status = status;
       reject(error);
+    };
+
+    // پیام متنی سرور از پاسخ JSON (در صورت وجود)
+    const readServerMessage = () => {
+
+      try {
+
+        const body = JSON.parse(request.responseText);
+
+        return String(body.message || body.error || "").slice(0, 160);
+
+      } catch {
+
+        return "";
+
+      }
+
     };
 
     request.open("POST", url);
@@ -141,7 +167,7 @@ function uploadWithProgress({ url, headers, body, onProgress }) {
       if (request.status >= 200 && request.status < 300) {
         resolve();
       } else {
-        fail(request.status);
+        fail(request.status, readServerMessage());
       }
     };
 
@@ -158,9 +184,12 @@ function uploadWithProgress({ url, headers, body, onProgress }) {
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 // تا ۲ بار تلاش مجدد فقط برای قطعی اتصال یا خطای سرور
-async function uploadWithRetry(options, retries = 2) {
+async function uploadWithRetry(buildOptions, retries = 2) {
 
   for (let attempt = 0; ; attempt++) {
+
+    // هر تلاش مسیر تازه می‌گیرد تا با فایل نیمه‌ذخیره‌شدهٔ تلاش قبلی تداخل نکند
+    const options = buildOptions();
 
     try {
 
@@ -232,24 +261,32 @@ export async function submitDocuments({ customerName, files, onProgress }) {
 
     const extension = getExtension(file.name);
 
-    const path =
+    const makePath = () =>
       `${submissionId}/${String(index + 1).padStart(2, "0")}-` +
       `${createId().slice(0, 8)}${extension ? "." + extension : ""}`;
+
+    let path = "";
 
     const contentType =
       file.type || MIME_BY_EXTENSION[extension] || "application/octet-stream";
 
     report(index, 0, index);
 
-    await uploadWithRetry({
-      url: `${url}/storage/v1/object/${STORAGE_BUCKET}/${path}`,
-      headers: {
-        ...authHeaders,
-        "Content-Type": contentType,
-        "x-upsert": "false"
-      },
-      body: file,
-      onProgress: loaded => report(index, loaded, index)
+    await uploadWithRetry(() => {
+
+      path = makePath();
+
+      return {
+        url: `${url}/storage/v1/object/${STORAGE_BUCKET}/${path}`,
+        headers: {
+          ...authHeaders,
+          "Content-Type": contentType,
+          "x-upsert": "false"
+        },
+        body: file,
+        onProgress: loaded => report(index, loaded, index)
+      };
+
     });
 
     doneBytes += file.size;
