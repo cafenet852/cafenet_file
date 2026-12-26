@@ -9,18 +9,30 @@ const MAX_FILE_MB = 50;
 // null یعنی بدون سقف مجموع؛ برای محدود کردن، یک عدد بگذارید (مثلاً 500).
 const MAX_TOTAL_MB = null;
 
-// فقط این فرمت‌ها مجاز هستند. آرایه خالی یعنی همه فرمت‌ها (پیشنهاد نمی‌شود).
-// اگر فرمتی را اضافه کردید، در Supabase هم باید همین فرمت (MIME) مجاز شود
-// و در js/supabase.js هم به MIME_BY_EXTENSION اضافه شود.
-const ALLOWED_EXTENSIONS = [
-  "pdf",
-  "jpg", "jpeg", "png", "tif", "tiff", "webp",
-  "doc", "docx",
-  "xls", "xlsx",
-  "ppt", "pptx",
-  "txt",
-  "zip"
+// همهٔ فرمت‌ها مجاز است، به‌جز پسوندهای ممنوع زیر (فایل‌های اجرایی، اسکریپت‌ها،
+// فایل‌های دارای ماکرو و صفحات وب) که با باز کردن، می‌توانند به کامپیوتر آسیب بزنند.
+// اگر پسوندی را اینجا تغییر دادید، همین تغییر را در سیاست Supabase هم بدهید
+// (همان SQL از روی این فهرست ساخته می‌شود؛ از من بخواهید دوباره بسازم).
+const BLOCKED_EXTENSIONS = [
+  // برنامه و نصب‌کننده
+  "exe", "com", "scr", "pif", "msi", "msp", "mst", "dll", "sys", "drv", "ocx", "cpl",
+  "jar", "jnlp", "application", "appref-ms", "gadget", "diagcab",
+  "apk", "xapk", "app", "dmg", "pkg", "deb", "rpm", "appimage", "run",
+  // اسکریپت
+  "bat", "cmd", "vbs", "vbe", "js", "jse", "wsf", "wsh", "ws", "hta",
+  "ps1", "psm1", "sh", "command", "reg", "inf", "msc", "scf",
+  // میان‌بر و راهنمای اجرایی
+  "lnk", "url", "chm", "library-ms", "settingcontent-ms", "searchconnector-ms",
+  // اسناد آفیس دارای ماکرو
+  "docm", "xlsm", "pptm", "dotm", "xltm", "potm", "xlam", "ppam", "ppsm", "sldm",
+  // صفحهٔ وب و فلش
+  "html", "htm", "xhtml", "mht", "mhtml", "swf"
 ];
+
+// اگر فقط چند فرمت مشخص را می‌خواهید مجاز کنید، آن‌ها را اینجا بنویسید
+// (مثلاً ["pdf", "jpg"]). آرایه خالی یعنی «همهٔ فرمت‌ها به‌جز ممنوع‌ها».
+// در حالت فهرست مشخص، در Supabase هم باید MIME آن‌ها مجاز باشد.
+const ALLOWED_EXTENSIONS = [];
 
 const faNumber = value => value.toLocaleString("fa-IR");
 
@@ -120,8 +132,11 @@ export const SITE_CONFIG = {
     hint:
       `حداکثر ${faNumber(MAX_FILES)} فایل، هر فایل تا ${faNumber(MAX_FILE_MB)} مگابایت` +
       (MAX_TOTAL_MB ? `، مجموع حجم تا ${faNumber(MAX_TOTAL_MB)} مگابایت` : "") +
-      ".\nفرمت‌های مجاز: " +
-      ALLOWED_EXTENSIONS.map(ext => ext.toUpperCase()).join("، "),
+      ".\n" +
+      (ALLOWED_EXTENSIONS.length
+        ? "فرمت‌های مجاز: " +
+          ALLOWED_EXTENSIONS.map(ext => ext.toUpperCase()).join("، ")
+        : "همهٔ فرمت‌ها مجاز است، به‌جز فایل‌های برنامه و اسکریپت (مثل EXE، BAT، APK، MSI)."),
 
     multiple: true,
 
@@ -133,7 +148,9 @@ export const SITE_CONFIG = {
     // سقف مجموع حجم فایل‌های یک ارسال (null = بدون سقف)
     maxTotalSizeMB: MAX_TOTAL_MB,
 
-    allowedExtensions: ALLOWED_EXTENSIONS
+    allowedExtensions: ALLOWED_EXTENSIONS,
+
+    blockedExtensions: BLOCKED_EXTENSIONS
 
   },
 

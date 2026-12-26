@@ -27,6 +27,7 @@ export function initializeUpload({ config }) {
   const progressDetail = document.querySelector("#progressDetail");
 
   const allowedExtensions = config.allowedExtensions || [];
+  const blockedExtensions = config.blockedExtensions || [];
   const numberFormat = new Intl.NumberFormat("fa-IR", {
     maximumFractionDigits: 1
   });
@@ -167,7 +168,18 @@ export function initializeUpload({ config }) {
 
       const extension = getExtension(file.name);
 
-      // بررسی فرمت
+      // فایل‌های اجرایی و اسکریپت به دلایل امنیتی پذیرفته نمی‌شوند
+      if (blockedExtensions.includes(extension)) {
+
+        errors.push(
+          `ارسال فایل ${file.name} به دلایل امنیتی مجاز نیست.`
+        );
+
+        continue;
+
+      }
+
+      // بررسی فرمت (فقط وقتی فهرست مجاز مشخص شده باشد)
       if (
         allowedExtensions.length > 0 &&
         !allowedExtensions.includes(extension)
