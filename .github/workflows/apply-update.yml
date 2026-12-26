@@ -1,0 +1,141 @@
+# اعمال خودکار بروزرسانی:
+# فایل update.zip را در ریشهٔ مخزن آپلود کنید؛ این کارگر آن را باز می‌کند،
+# هر فایل را در مسیر خودش می‌گذارد، zip را پاک می‌کند و سایت را دوباره می‌سازد.
+name: Apply update.zip
+
+on:
+  push:
+    branches: [main]
+    paths: ['update.zip']
+
+permissions:
+  contents: write
+  pages: write
+
+concurrency:
+  group: apply-update
+  cancel-in-progress: false
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Apply update.zip
+        env:
+          BRANCH: ${{ github.ref_name }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+
+          if [ ! -f update.zip ]; then
+            echo "update.zip پیدا نشد؛ کاری انجام نشد."
+            exit 0
+          fi
+
+          STAGE="$RUNNER_TEMP/upd"
+          rm -rf "$STAGE" && mkdir -p "$STAGE"
+
+          # ۱) بررسی امنیتی و باز کردن zip
+          STAGE="$STAGE" python3 - <<'PY'
+          import os, pathlib, sys, zipfile
+
+          stage = os.environ["STAGE"]
+          problems = []
+
+          try:
+              archive = zipfile.ZipFile("update.zip")
+              bad = archive.testzip()
+          except zipfile.BadZipFile:
+              print("::error::فایل update.zip سالم نیست.")
+              sys.exit(1)
+
+          if bad:
+              print(f"::error::فایل داخل zip خراب است: {bad}")
+              sys.exit(1)
+
+          infos = archive.infolist()
+
+          if len(infos) > 1000 or sum(i.file_size for i in infos) > 200 * 1024 * 1024:
+              print("::error::zip بیش از حد بزرگ است.")
+              sys.exit(1)
+
+          for info in infos:
+              name = info.filename
+              parts = pathlib.PurePosixPath(name).parts
+              if (name.startswith("/") or "\\" in name or ".." in parts
+                      or not parts or parts[0] in (".git", ".github")):
+                  problems.append(name)
+              if (info.external_attr >> 16) & 0o170000 == 0o120000:
+                  problems.append(name + " (symlink)")
+
+          if problems:
+              print("::error::مسیرهای غیرمجاز در zip: " + ", ".join(problems))
+              sys.exit(1)
+
+          archive.extractall(stage)
+          PY
+
+          # ۲) حذف فایل‌های ذکرشده در DELETE.txt (اختیاری)
+          if [ -f "$STAGE/DELETE.txt" ]; then
+            while IFS= read -r path || [ -n "$path" ]; do
+              path="${path%$'\r'}"
+              [ -z "$path" ] && continue
+              case "$path" in
+                /*|*..*|.|.git*|.github*|*\\*)
+                  echo "::error::مسیر نامعتبر در DELETE.txt: $path"; exit 1 ;;
+              esac
+              if [ -f "./$path" ]; then rm -f -- "./$path"; echo "حذف شد: $path"; fi
+            done < "$STAGE/DELETE.txt"
+            rm -f "$STAGE/DELETE.txt"
+          fi
+
+          # ۳) قرار دادن هر فایل در مسیر خودش
+          cp -a "$STAGE/." ./
+          git add -A
+
+          # ۴) بررسی نحوی فایل‌های جاوااسکریپت (جلوگیری از خراب شدن سایت)
+          failed=0
+          while IFS= read -r file; do
+            [ -z "$file" ] && continue
+            case "$file" in
+              *vendor/*) tmp="$RUNNER_TEMP/check.cjs" ;;
+              *)         tmp="$RUNNER_TEMP/check.mjs" ;;
+            esac
+            cp "$file" "$tmp"
+            if ! node --check "$tmp" 2>"$RUNNER_TEMP/check.err"; then
+              echo "::error file=$file::خطای نحوی در $file"
+              cat "$RUNNER_TEMP/check.err"
+              failed=1
+            fi
+          done < <(git diff --cached --name-only --diff-filter=AM -- '*.js')
+
+          if [ "$failed" -ne 0 ]; then
+            echo "::error::بروزرسانی اعمال نشد چون یک فایل جاوااسکریپت خطا دارد. سایت تغییر نکرد."
+            exit 1
+          fi
+
+          # ۵) پاک کردن zip و ثبت تغییرات
+          git rm -q -f update.zip
+
+          {
+            echo "### فایل‌های بروزرسانی‌شده"
+            echo '```'
+            git -c core.quotepath=false diff --cached --name-status | grep -v 'update.zip' || echo "(تغییری در فایل‌ها نبود)"
+            echo '```'
+          } >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
+
+          count=$(git diff --cached --name-only | grep -vc '^update.zip$' || true)
+
+          git -c user.name="github-actions[bot]" \
+              -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+              commit -q -m "Apply update.zip (${count} file(s))"
+
+          git push origin "HEAD:${BRANCH}"
+
+          # ۶) درخواست ساخت دوبارهٔ سایت (کامیت‌های Actions خودکار سایت را نمی‌سازند)
+          gh api --method POST "repos/${GITHUB_REPOSITORY}/pages/builds" >/dev/null \
+            && echo "ساخت سایت درخواست شد." \
+            || echo "::warning::درخواست ساخت سایت انجام نشد؛ سایت چند دقیقه بعد به‌روز می‌شود یا یک بار تنظیمات Pages را ذخیره کنید."
