@@ -9,9 +9,9 @@
   کلید anon عمومی است؛ امنیت واقعی با سیاست‌های RLS و Storage انجام می‌شود.
 */
 
-const SUPABASE_URL = "https://adzpvcwjpofryatyyumk.supabase.co";
+const SUPABASE_URL = "https://bgfupjaxoszuaoligovx.supabase.co";
 
-const SUPABASE_ANON_KEY = "sb_publishable_TRg94TGF5kp0wUmBQYv0VA_J3mkvqyC";
+const SUPABASE_ANON_KEY = "sb_publishable_5dictUr1FcJp1M9w-h9YTw_p8xQsC4x";
 
 // نام bucket خصوصی برای فایل‌ها و جدول ثبت درخواست‌ها
 export const STORAGE_BUCKET = "documents";
