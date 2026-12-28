@@ -120,14 +120,36 @@
         <!-- کادر ۲: تنظیمات چاپ (از js/config.js ساخته می‌شود) -->
         <div class="upload-card print-card" id="printCard" hidden>
 
-          <div class="print-head">
-            <h3 id="printTitle"></h3>
-            <p id="printSubtitle"></p>
+          <h3 class="print-head">
+            <button class="print-toggle" id="printToggle" type="button"
+                    aria-expanded="true" aria-controls="printBody">
+
+              <span class="print-toggle-text">
+                <span class="print-title" id="printTitle"></span>
+                <span class="print-sub" id="printSubtitle"></span>
+                <!-- هنگام بسته بودن کادر، خلاصهٔ انتخاب‌ها اینجا دیده می‌شود -->
+                <span class="print-sum" id="printSummaryInline"></span>
+              </span>
+
+              <span class="print-chevron" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                     stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M6 9l6 6 6-6"/>
+                </svg>
+              </span>
+
+            </button>
+          </h3>
+
+          <div class="print-collapse" id="printBody">
+            <div class="print-collapse-inner">
+
+              <div id="printOptions"></div>
+
+              <div class="print-summary" id="printSummary" aria-live="polite"></div>
+
+            </div>
           </div>
-
-          <div id="printOptions"></div>
-
-          <div class="print-summary" id="printSummary" aria-live="polite"></div>
 
         </div>
 

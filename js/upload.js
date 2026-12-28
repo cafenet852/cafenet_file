@@ -439,7 +439,12 @@ export function initializeUpload({ config, print }) {
       return "لطفاً نام و نام خانوادگی را وارد کنید.";
     }
 
-    return print ? print.validate() : "";
+    const problem = print ? print.validate() : "";
+
+    // اگر مشکل در تنظیمات چاپ است، کادر بسته‌شده باز می‌شود تا کاربر آن را ببیند
+    if (problem && print) print.reveal();
+
+    return problem;
 
   }
 

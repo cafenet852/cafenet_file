@@ -38,6 +38,7 @@ export function initPrintOptions(config) {
   const disabledApi = {
     getValues: () => null,
     validate: () => "",
+    reveal: () => {},
     setDisabled: () => {}
   };
 
@@ -56,11 +57,15 @@ export function initPrintOptions(config) {
 
   const container = document.querySelector("#printOptions");
   const summary = document.querySelector("#printSummary");
+  const inlineSummary = document.querySelector("#printSummaryInline");
+
+  const toggle = document.querySelector("#printToggle");
+  const body = document.querySelector("#printBody");
 
   // ---------- گروه‌های انتخابی (چیپ یا فهرست) ----------
   const groups = config.groups || [];
 
-  groups.forEach(group => {
+  const buildGroup = group => {
 
     const isList = group.type === "list";
 
@@ -88,13 +93,30 @@ export function initPrintOptions(config) {
 
     });
 
-    container.append(
-      el("fieldset", { class: "opt-group" },
-        el("legend", {}, group.label),
-        el("div", { class: isList ? "opt-column" : "opt-row" }, items))
-    );
+    return el("fieldset", { class: "opt-group" },
+      el("legend", {}, group.label),
+      el("div", { class: isList ? "opt-column" : "opt-row" }, items));
 
-  });
+  };
+
+  // گروه‌های «pair» که پشت‌سرهم هستند، در یک ردیف دوستونه قرار می‌گیرند
+  for (let i = 0; i < groups.length; i++) {
+
+    if (groups[i].pair && groups[i + 1] && groups[i + 1].pair) {
+
+      container.append(
+        el("div", { class: "opt-pair" }, buildGroup(groups[i]), buildGroup(groups[i + 1]))
+      );
+
+      i++;
+
+    } else {
+
+      container.append(buildGroup(groups[i]));
+
+    }
+
+  }
 
   // ---------- تعداد نسخه ----------
   let copiesInput = null;
@@ -219,7 +241,11 @@ export function initPrintOptions(config) {
 
     if (copiesInput && values.copies) parts.push(`${faNumber(values.copies)} نسخه`);
 
-    summary.textContent = parts.length ? "خلاصه: " + parts.join(" · ") : "";
+    const text = parts.join(" · ");
+
+    summary.textContent = text ? "خلاصه: " + text : "";
+
+    inlineSummary.textContent = text;
 
   }
 
@@ -228,11 +254,39 @@ export function initPrintOptions(config) {
 
   renderSummary();
 
+  // ---------- باز و بسته شدن کادر ----------
+  function setOpen(open) {
+
+    card.classList.toggle("is-collapsed", !open);
+
+    toggle.setAttribute("aria-expanded", String(open));
+
+    // وقتی بسته است، فوکوس صفحه‌کلید و صفحه‌خوان وارد گزینه‌ها نمی‌شود
+    body.inert = !open;
+
+  }
+
+  setOpen(config.defaultOpen !== false);
+
+  toggle.addEventListener("click", () => {
+    setOpen(card.classList.contains("is-collapsed"));
+  });
+
+  // انیمیشن انتخاب فقط بعد از اولین نمایش فعال می‌شود (گزینه‌های پیش‌فرض بی‌صدا باشند)
+  requestAnimationFrame(() => {
+    requestAnimationFrame(() => container.classList.add("is-ready"));
+  });
+
   return {
 
     getValues,
 
     validate,
+
+    // اگر کادر بسته باشد و خطایی در آن باشد، باز می‌شود
+    reveal() {
+      if (card.classList.contains("is-collapsed")) setOpen(true);
+    },
 
     // هنگام ارسال، گزینه‌ها قفل می‌شوند
     setDisabled(value) {

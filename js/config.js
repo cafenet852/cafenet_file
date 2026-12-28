@@ -152,7 +152,11 @@ export const SITE_CONFIG = {
 
       subtitle: "برای همهٔ فایل‌های این سفارش اعمال می‌شود",
 
+      // کادر با فلش کوچک باز و بسته می‌شود؛ false یعنی در ابتدا بسته باشد
+      defaultOpen: true,
+
       // هر گروه: id (نام ذخیره‌شده)، label، type ("chips" یا "list")، default و options.
+      // pair: true یعنی دو گروه پشت‌سرهم کنار هم در یک ردیف قرار بگیرند.
       // برای اضافه کردن گزینه (مثلاً نوع کاغذ جدید) فقط یک خط به options اضافه کنید.
       groups: [
 
@@ -172,6 +176,7 @@ export const SITE_CONFIG = {
           id: "color",
           label: "رنگ چاپ",
           type: "chips",
+          pair: true,
           default: "bw",
           options: [
             { value: "color", label: "رنگی" },
@@ -183,6 +188,7 @@ export const SITE_CONFIG = {
           id: "sides",
           label: "نوع چاپ",
           type: "chips",
+          pair: true,
           default: "single",
           options: [
             { value: "single", label: "یک‌رو" },
