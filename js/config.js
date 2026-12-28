@@ -129,15 +129,6 @@ export const SITE_CONFIG = {
 
     title: "ارسال آنلاین مدارک",
 
-    hint:
-      `حداکثر ${faNumber(MAX_FILES)} فایل، هر فایل تا ${faNumber(MAX_FILE_MB)} مگابایت` +
-      (MAX_TOTAL_MB ? `، مجموع حجم تا ${faNumber(MAX_TOTAL_MB)} مگابایت` : "") +
-      ".\n" +
-      (ALLOWED_EXTENSIONS.length
-        ? "فرمت‌های مجاز: " +
-          ALLOWED_EXTENSIONS.map(ext => ext.toUpperCase()).join("، ")
-        : "همهٔ فرمت‌ها مجاز است، به‌جز فایل‌های برنامه و اسکریپت (مثل EXE، BAT، APK، MSI)."),
-
     multiple: true,
 
     maxFiles: MAX_FILES,
@@ -150,7 +141,82 @@ export const SITE_CONFIG = {
 
     allowedExtensions: ALLOWED_EXTENSIONS,
 
-    blockedExtensions: BLOCKED_EXTENSIONS
+    blockedExtensions: BLOCKED_EXTENSIONS,
+
+    // کادر «تنظیمات چاپ» زیر فایل‌ها. برای حذف کامل کادر: enabled: false
+    printOptions: {
+
+      enabled: true,
+
+      title: "تنظیمات چاپ",
+
+      subtitle: "برای همهٔ فایل‌های این سفارش اعمال می‌شود",
+
+      // هر گروه: id (نام ذخیره‌شده)، label، type ("chips" یا "list")، default و options.
+      // برای اضافه کردن گزینه (مثلاً نوع کاغذ جدید) فقط یک خط به options اضافه کنید.
+      groups: [
+
+        {
+          id: "size",
+          label: "اندازهٔ کاغذ",
+          type: "chips",
+          default: "A4",
+          options: [
+            { value: "A5", label: "A5" },
+            { value: "A4", label: "A4" },
+            { value: "A3", label: "A3" }
+          ]
+        },
+
+        {
+          id: "color",
+          label: "رنگ چاپ",
+          type: "chips",
+          default: "bw",
+          options: [
+            { value: "color", label: "رنگی" },
+            { value: "bw", label: "سیاه‌وسفید" }
+          ]
+        },
+
+        {
+          id: "sides",
+          label: "نوع چاپ",
+          type: "chips",
+          default: "single",
+          options: [
+            { value: "single", label: "یک‌رو" },
+            { value: "double", label: "دورو" }
+          ]
+        },
+
+        {
+          id: "paper",
+          label: "جنس کاغذ",
+          type: "list",
+          default: "plain",
+          options: [
+            { value: "plain", label: "کاغذ تحریر معمولی" },
+            { value: "glossy120", label: "گلاسه ۱۲۰ گرم" },
+            { value: "glossy200", label: "گلاسه ۲۰۰ گرم" },
+            { value: "card300", label: "مقوا ۳۰۰ گرم" },
+            { value: "photo", label: "کاغذ عکس (براق)" }
+          ]
+        }
+
+      ],
+
+      // تعداد نسخه
+      copies: { label: "تعداد نسخه", min: 1, max: 999, default: 1 },
+
+      // توضیحات اختیاری مشتری
+      notes: {
+        label: "توضیحات (اختیاری)",
+        placeholder: "مثلاً: صفحهٔ ۳ تا ۵ رنگی، منگنه شود، ...",
+        maxLength: 500
+      }
+
+    }
 
   },
 

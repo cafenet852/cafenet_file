@@ -1079,3 +1079,39 @@ tr:last-child td {
     animation: none;
   }
 }
+
+/* ---------- تنظیمات چاپ در جزئیات سفارش ---------- */
+.kv-list {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.kv-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  font-size: 12px;
+}
+
+.kv-row + .kv-row {
+  border-top: 1px solid var(--border);
+}
+
+.kv-notes {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--bg);
+}
+
+.kv-notes p {
+  margin: 4px 0 0;
+  font-size: 12px;
+  line-height: 2;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

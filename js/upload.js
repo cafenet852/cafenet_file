@@ -1,9 +1,40 @@
 import {
+  createSubmissionId,
+  finalizeSubmission,
   isSupabaseConfigured,
-  submitDocuments
+  uploadFile
 } from "./supabase.js";
 
-export function initializeUpload({ config }) {
+// ساخت عنصر DOM بدون innerHTML (نام فایل‌ها هرگز به‌عنوان HTML تفسیر نمی‌شود)
+function el(tag, attrs = {}, ...children) {
+
+  const element = document.createElement(tag);
+
+  for (const [key, value] of Object.entries(attrs)) {
+
+    if (value === false || value === null || value === undefined) continue;
+
+    if (key === "class") {
+      element.className = value;
+    } else if (value === true) {
+      element.setAttribute(key, "");
+    } else {
+      element.setAttribute(key, value);
+    }
+
+  }
+
+  children.flat().forEach(child => {
+    if (child !== null && child !== undefined && child !== false) {
+      element.append(child instanceof Node ? child : document.createTextNode(String(child)));
+    }
+  });
+
+  return element;
+
+}
+
+export function initializeUpload({ config, print }) {
 
   const form = document.querySelector("#uploadForm");
   const input = document.querySelector("#fileInput");
@@ -14,54 +45,41 @@ export function initializeUpload({ config }) {
   const honeypot = document.querySelector("#website");
   const submitButton = document.querySelector("#submitButton");
 
-  const uploadCard = form.closest(".upload-card");
-  const statusPanel = document.querySelector("#uploadStatus");
   const statSelected = document.querySelector("#statSelected");
   const statSize = document.querySelector("#statSize");
   const statSent = document.querySelector("#statSent");
-  const progress = document.querySelector("#progress");
-  const progressLabel = document.querySelector("#progressLabel");
-  const progressPercent = document.querySelector("#progressPercent");
-  const progressTrack = document.querySelector("#progressTrack");
-  const progressFill = document.querySelector("#progressFill");
-  const progressDetail = document.querySelector("#progressDetail");
 
   const allowedExtensions = config.allowedExtensions || [];
   const blockedExtensions = config.blockedExtensions || [];
+
   const numberFormat = new Intl.NumberFormat("fa-IR", {
     maximumFractionDigits: 1
   });
 
-  let selectedFiles = [];
-  let isSending = false;
+  // هر آیتم: { id, file, status, loaded, error, stored, dom }
+  // status: idle | queued | uploading | done | error
+  let entries = [];
+  let nextId = 1;
 
-  // نتیجهٔ آخرین ارسال برای نمایش در بالای کادر
-  let sentInfo = null;
+  let submissionId = null;
+  let busy = false;
+  let finalized = false;
 
   input.multiple = config.multiple !== false;
 
-  // محدود کردن پنجرهٔ انتخاب فایل به فرمت‌های مجاز
+  // محدود کردن پنجرهٔ انتخاب فایل (فقط وقتی فهرست مجاز مشخص شده باشد)
   if (allowedExtensions.length > 0) {
     input.accept = allowedExtensions.map(ext => "." + ext).join(",");
   }
 
-  // تبدیل عدد به رقم فارسی
-  function toFa(value) {
+  // ---------- ابزارها ----------
+  const toFa = value => numberFormat.format(value);
 
-    return numberFormat.format(value);
-
-  }
-
-  // تبدیل حجم فایل به واحد قابل خواندن
   function formatSize(bytes) {
 
-    if (bytes < 1024) {
-      return toFa(bytes) + " بایت";
-    }
+    if (bytes < 1024) return toFa(bytes) + " بایت";
 
-    if (bytes < 1024 * 1024) {
-      return toFa(bytes / 1024) + " کیلوبایت";
-    }
+    if (bytes < 1024 * 1024) return toFa(bytes / 1024) + " کیلوبایت";
 
     if (bytes < 1024 * 1024 * 1024) {
       return toFa(bytes / (1024 * 1024)) + " مگابایت";
@@ -71,25 +89,11 @@ export function initializeUpload({ config }) {
 
   }
 
-  // نمایش پیام به کاربر
   function showMessage(text, error = false) {
 
     message.textContent = text;
 
     message.classList.toggle("error", error);
-
-  }
-
-  // جلوگیری از تزریق HTML در نام فایل
-  function escapeHtml(value) {
-
-    return value.replace(/[&<>"']/g, char => ({
-      "&": "&amp;",
-      "<": "&lt;",
-      ">": "&gt;",
-      '"': "&quot;",
-      "'": "&#039;"
-    })[char]);
 
   }
 
@@ -104,150 +108,222 @@ export function initializeUpload({ config }) {
   // ---------- اطلاعات بالای کادر ----------
   function renderStats() {
 
-    const totalBytes = selectedFiles.reduce((sum, file) => sum + file.size, 0);
+    const totalBytes = entries.reduce((sum, item) => sum + item.file.size, 0);
 
     statSelected.textContent =
-      toFa(selectedFiles.length) + " از " + toFa(config.maxFiles);
+      toFa(entries.length) + " از " + toFa(config.maxFiles);
 
-    // اگر سقف مجموع تعریف شده باشد، «از ...» هم نمایش داده می‌شود
     statSize.textContent =
-      (selectedFiles.length ? formatSize(totalBytes) : "۰") +
+      (entries.length ? formatSize(totalBytes) : "۰") +
       (config.maxTotalSizeMB
         ? " از " + toFa(config.maxTotalSizeMB) + " مگابایت"
         : "");
 
-    statSent.textContent = sentInfo
-      ? toFa(sentInfo.done) + " از " + toFa(sentInfo.total)
+    const started = entries.some(item => item.status !== "idle");
+
+    statSent.textContent = started
+      ? toFa(entries.filter(item => item.status === "done").length) +
+        " از " + toFa(entries.length)
       : "—";
 
   }
 
-  // ---------- نوار پیشرفت ----------
-  function setProgress({ percent, label, detail, state }) {
+  // ---------- ردیف هر فایل ----------
+  function applyRow(entry) {
 
-    const value = Math.max(0, Math.min(100, Math.round(percent)));
+    const dom = entry.dom;
 
-    progress.hidden = false;
+    if (!dom) return;
 
-    progress.classList.toggle("is-active", state === "active");
-    progress.classList.toggle("is-done", state === "done");
-    progress.classList.toggle("is-error", state === "error");
+    const total = entry.file.size || 1;
 
-    progressFill.style.width = value + "%";
+    // تا رسیدن پاسخ سرور، حداکثر ۹۹٪ نشان داده می‌شود
+    const percent =
+      entry.status === "done"
+        ? 100
+        : Math.min(99, Math.floor((entry.loaded / total) * 100));
 
-    progressTrack.setAttribute("aria-valuenow", String(value));
+    dom.row.dataset.status = entry.status;
 
-    progressLabel.textContent = label;
-    progressPercent.textContent = toFa(value) + "٪";
-    progressDetail.textContent = detail || "";
+    dom.progress.hidden = entry.status === "idle";
+
+    dom.fill.style.width = percent + "%";
+
+    dom.track.setAttribute("aria-valuenow", String(percent));
+
+    switch (entry.status) {
+
+      case "queued":
+        dom.text.textContent = "در صف ارسال";
+        break;
+
+      case "uploading":
+        dom.text.textContent =
+          "در حال ارسال… " + toFa(percent) + "٪ · " +
+          formatSize(entry.loaded) + " از " + formatSize(entry.file.size);
+        break;
+
+      case "done":
+        dom.text.textContent = "ارسال شد ✓";
+        break;
+
+      case "error":
+        dom.text.textContent = entry.error;
+        break;
+
+      default:
+        dom.text.textContent = "";
+
+    }
+
+    dom.retry.hidden = entry.status !== "error";
+    dom.retry.disabled = busy;
+
+    // حذف فقط برای فایل‌هایی که ارسال نشده‌اند
+    dom.remove.hidden =
+      busy || !(entry.status === "idle" || entry.status === "error");
 
   }
 
-  function hideProgress() {
+  function buildRow(entry) {
 
-    progress.hidden = true;
+    const extension = getExtension(entry.file.name);
 
-    progress.classList.remove("is-active", "is-done", "is-error");
+    const remove = el("button", {
+      class: "remove-file",
+      type: "button",
+      "data-action": "remove",
+      "aria-label": "حذف فایل " + entry.file.name
+    }, "×");
 
-    progressFill.style.width = "0%";
+    const fill = el("div", { class: "file-fill" });
+
+    const track = el("div", {
+      class: "file-track",
+      role: "progressbar",
+      "aria-valuemin": "0",
+      "aria-valuemax": "100",
+      "aria-valuenow": "0",
+      "aria-label": "پیشرفت ارسال " + entry.file.name
+    }, fill);
+
+    const text = el("span", { class: "file-status" });
+
+    const retry = el("button", {
+      class: "retry-file",
+      type: "button",
+      "data-action": "retry"
+    }, "تلاش دوباره");
+
+    const progress = el("div", { class: "file-progress", hidden: true },
+      track,
+      el("div", { class: "file-status-row" }, text, retry)
+    );
+
+    const row = el("div", { class: "file-row", "data-id": String(entry.id) },
+      el("div", { class: "file-top" },
+        el("span", { class: "file-type" }, (extension || "FILE").toUpperCase().slice(0, 5)),
+        el("div", { class: "file-info" },
+          el("span", { class: "file-name" }, entry.file.name),
+          el("span", { class: "file-meta" }, "حجم: " + formatSize(entry.file.size))
+        ),
+        remove
+      ),
+      progress
+    );
+
+    entry.dom = { row, fill, track, text, retry, remove, progress };
+
+    applyRow(entry);
+
+    return row;
 
   }
 
-  // اضافه کردن فایل‌ها
+  function renderFiles() {
+
+    fileList.replaceChildren(...entries.map(buildRow));
+
+    renderStats();
+
+  }
+
+  // ---------- افزودن فایل ----------
   function addFiles(files) {
 
-    const errors = [];
+    if (busy) return;
 
-    // با انتخاب فایل جدید، نتیجهٔ ارسال قبلی پاک می‌شود
-    if (sentInfo || !progress.hidden) {
-      sentInfo = null;
-      hideProgress();
+    // با انتخاب فایل جدید بعد از یک ارسال موفق، سفارش تازه شروع می‌شود
+    if (finalized) {
+      entries = [];
+      finalized = false;
+      submissionId = null;
+      showMessage("");
     }
+
+    const errors = [];
 
     for (const file of Array.from(files)) {
 
       const extension = getExtension(file.name);
 
-      // فایل‌های اجرایی و اسکریپت به دلایل امنیتی پذیرفته نمی‌شوند
       if (blockedExtensions.includes(extension)) {
-
-        errors.push(
-          `ارسال فایل ${file.name} به دلایل امنیتی مجاز نیست.`
-        );
-
+        errors.push(`ارسال فایل ${file.name} به دلایل امنیتی مجاز نیست.`);
         continue;
-
       }
 
-      // بررسی فرمت (فقط وقتی فهرست مجاز مشخص شده باشد)
-      if (
-        allowedExtensions.length > 0 &&
-        !allowedExtensions.includes(extension)
-      ) {
-
+      if (allowedExtensions.length > 0 && !allowedExtensions.includes(extension)) {
         errors.push(`فرمت فایل ${file.name} مجاز نیست.`);
-
         continue;
-
       }
 
-      // بررسی حجم
       if (file.size > config.maxFileSizeMB * 1024 * 1024) {
-
         errors.push(
           `حجم فایل ${file.name} بیشتر از ${toFa(config.maxFileSizeMB)} مگابایت است.`
         );
-
         continue;
-
       }
 
-      // جلوگیری از انتخاب تکراری
-      const duplicate = selectedFiles.some(item =>
-        item.name === file.name &&
-        item.size === file.size &&
-        item.lastModified === file.lastModified
+      const duplicate = entries.some(item =>
+        item.file.name === file.name &&
+        item.file.size === file.size &&
+        item.file.lastModified === file.lastModified
       );
 
       if (duplicate) continue;
 
-      // بررسی مجموع حجم همهٔ فایل‌های این ارسال
-      const currentTotal = selectedFiles.reduce(
-        (sum, item) => sum + item.size,
-        0
-      );
+      if (config.maxTotalSizeMB) {
 
-      if (
-        config.maxTotalSizeMB &&
-        currentTotal + file.size > config.maxTotalSizeMB * 1024 * 1024
-      ) {
+        const currentTotal = entries.reduce((sum, item) => sum + item.file.size, 0);
 
-        errors.push(
-          `با افزودن ${file.name}، مجموع حجم از ${toFa(config.maxTotalSizeMB)} مگابایت بیشتر می‌شود.`
-        );
-
-        continue;
+        if (currentTotal + file.size > config.maxTotalSizeMB * 1024 * 1024) {
+          errors.push(
+            `با افزودن ${file.name}، مجموع حجم از ${toFa(config.maxTotalSizeMB)} مگابایت بیشتر می‌شود.`
+          );
+          continue;
+        }
 
       }
 
-      // بررسی تعداد
-      if (selectedFiles.length >= config.maxFiles) {
-
-        errors.push(
-          `حداکثر ${toFa(config.maxFiles)} فایل می‌توانید انتخاب کنید.`
-        );
-
+      if (entries.length >= config.maxFiles) {
+        errors.push(`حداکثر ${toFa(config.maxFiles)} فایل می‌توانید انتخاب کنید.`);
         break;
-
       }
 
-      selectedFiles.push(file);
+      entries.push({
+        id: nextId++,
+        file,
+        status: "idle",
+        loaded: 0,
+        error: "",
+        stored: null,
+        dom: null
+      });
 
     }
 
     renderFiles();
 
-    // با هر انتخاب جدید، پیام قبلی پاک می‌شود
     // اگر خطاها زیاد بود، فقط سه مورد اول و تعداد بقیه نمایش داده می‌شود
     const shown = errors.slice(0, 3);
 
@@ -259,302 +335,300 @@ export function initializeUpload({ config }) {
 
   }
 
-  // نمایش فهرست فایل‌ها
-  function renderFiles() {
+  // ---------- قفل شدن هنگام ارسال ----------
+  function setBusy(value) {
 
-    fileList.innerHTML = selectedFiles.map((file, index) => {
+    busy = value;
 
-      const extension = file.name.includes(".")
-        ? file.name.split(".").pop().toUpperCase()
-        : "FILE";
-
-      return `
-
-        <div class="file-row">
-
-          <span class="file-type">
-            ${escapeHtml(extension.slice(0, 5))}
-          </span>
-
-          <div class="file-info">
-
-            <span class="file-name">
-              ${escapeHtml(file.name)}
-            </span>
-
-            <span class="file-meta">
-              فرمت: ${escapeHtml(extension)}
-              ·
-              حجم: ${formatSize(file.size)}
-            </span>
-
-          </div>
-
-          <button
-            class="remove-file"
-            type="button"
-            data-index="${index}"
-            aria-label="حذف فایل ${escapeHtml(file.name)}"
-          >
-            ×
-          </button>
-
-        </div>
-
-      `;
-
-    }).join("");
-
-    renderStats();
-
-  }
-
-  // قفل کردن فرم هنگام ارسال
-  function setSending(value) {
-
-    isSending = value;
-
-    uploadCard.classList.toggle("is-sending", value);
+    form.classList.toggle("is-sending", value);
 
     nameInput.disabled = value;
 
     submitButton.disabled = value;
 
-    submitButton.textContent = value
-      ? "در حال ارسال..."
-      : "ارسال مدارک";
+    submitButton.textContent = value ? "در حال ارسال..." : "ارسال مدارک";
+
+    if (print) print.setDisabled(value);
+
+    entries.forEach(applyRow);
 
   }
 
-  // هشدار هنگام بستن صفحه در حین ارسال
+  async function run(task) {
+
+    setBusy(true);
+
+    try {
+
+      await task();
+
+    } catch (error) {
+
+      showMessage(error.message || "ارسال انجام نشد. دوباره تلاش کنید.", true);
+
+    } finally {
+
+      setBusy(false);
+
+    }
+
+  }
+
+  // ---------- ارسال هر فایل ----------
+  async function uploadEntry(entry) {
+
+    entry.status = "uploading";
+    entry.loaded = 0;
+    entry.error = "";
+
+    applyRow(entry);
+    renderStats();
+
+    try {
+
+      entry.stored = await uploadFile({
+        submissionId,
+        file: entry.file,
+        index: entries.indexOf(entry),
+        onProgress: loaded => {
+          entry.loaded = loaded;
+          applyRow(entry);
+        }
+      });
+
+      entry.status = "done";
+      entry.loaded = entry.file.size;
+
+    } catch (error) {
+
+      entry.status = "error";
+      entry.error = error.message || "ارسال انجام نشد.";
+
+    }
+
+    applyRow(entry);
+    renderStats();
+
+  }
+
+  async function sendPending() {
+
+    const pending = entries.filter(
+      item => item.status === "idle" || item.status === "error"
+    );
+
+    pending.forEach(item => {
+      item.status = "queued";
+      item.error = "";
+      applyRow(item);
+    });
+
+    renderStats();
+
+    for (const item of pending) {
+      await uploadEntry(item);
+    }
+
+  }
+
+  // ---------- ثبت نهایی (وقتی همهٔ فایل‌ها ارسال شده‌اند) ----------
+  function validateOrder() {
+
+    if (!nameInput.value.trim()) {
+      nameInput.focus();
+      return "لطفاً نام و نام خانوادگی را وارد کنید.";
+    }
+
+    return print ? print.validate() : "";
+
+  }
+
+  async function finalizeIfComplete() {
+
+    if (!entries.length || entries.some(item => item.status !== "done")) {
+      return false;
+    }
+
+    const problem = validateOrder();
+
+    if (problem) {
+      showMessage(problem, true);
+      return false;
+    }
+
+    await finalizeSubmission({
+      submissionId,
+      customerName: nameInput.value.trim(),
+      stored: entries.map(item => item.stored),
+      printOptions: print ? print.getValues() : null
+    });
+
+    finalized = true;
+    submissionId = null;
+
+    nameInput.value = "";
+
+    showMessage("مدارک شما با موفقیت ارسال شد.");
+
+    return true;
+
+  }
+
+  // ---------- رویدادها ----------
   window.addEventListener("beforeunload", event => {
 
-    if (isSending) {
+    if (busy) {
       event.preventDefault();
       event.returnValue = "";
     }
 
   });
 
-  renderStats();
-
-  // انتخاب فایل از دستگاه
   input.addEventListener("change", event => {
-
-    if (isSending) return;
 
     addFiles(event.target.files);
 
-    // امکان انتخاب دوباره همان فایل
+    // امکان انتخاب دوبارهٔ همان فایل
     input.value = "";
-
-  });
-
-  // حذف فایل
-  fileList.addEventListener("click", event => {
-
-    if (isSending) return;
-
-    const button = event.target.closest("[data-index]");
-
-    if (!button) return;
-
-    const index = Number(button.dataset.index);
-
-    selectedFiles.splice(index, 1);
-
-    renderFiles();
-
-    showMessage("");
 
   });
 
   // اگر فایل بیرون از کادر رها شود، مرورگر آن را باز نکند
   ["dragover", "drop"].forEach(eventName => {
-
-    window.addEventListener(eventName, event => {
-
-      event.preventDefault();
-
-    });
-
+    window.addEventListener(eventName, event => event.preventDefault());
   });
 
-  // حالت کشیدن فایل روی کادر
   ["dragenter", "dragover"].forEach(eventName => {
-
     dropZone.addEventListener(eventName, event => {
-
       event.preventDefault();
-
       dropZone.classList.add("is-dragging");
-
     });
-
   });
 
-  // خروج یا رها کردن فایل
   ["dragleave", "drop"].forEach(eventName => {
-
     dropZone.addEventListener(eventName, event => {
-
       event.preventDefault();
-
       dropZone.classList.remove("is-dragging");
-
     });
-
   });
 
-  // دریافت فایل‌های رهاشده
   dropZone.addEventListener("drop", event => {
-
-    if (isSending) return;
-
     addFiles(event.dataTransfer.files);
+  });
+
+  // حذف فایل و تلاش دوباره (روی ردیف هر فایل)
+  fileList.addEventListener("click", event => {
+
+    const button = event.target.closest("[data-action]");
+
+    if (!button || busy) return;
+
+    const row = button.closest("[data-id]");
+
+    const entry = entries.find(item => String(item.id) === row.dataset.id);
+
+    if (!entry) return;
+
+    if (button.dataset.action === "remove") {
+
+      if (entry.status !== "idle" && entry.status !== "error") return;
+
+      entries = entries.filter(item => item !== entry);
+
+      if (!entries.length) submissionId = null;
+
+      renderFiles();
+
+      showMessage("");
+
+      return;
+
+    }
+
+    if (button.dataset.action === "retry") {
+
+      showMessage("");
+
+      run(async () => {
+
+        await uploadEntry(entry);
+
+        // اگر با این تلاش همهٔ فایل‌ها ارسال شدند، سفارش خودکار ثبت می‌شود
+        if (entries.every(item => item.status === "done")) {
+          await finalizeIfComplete();
+        }
+
+      });
+
+    }
 
   });
 
-  // ارسال فرم
-  form.addEventListener("submit", async event => {
+  form.addEventListener("submit", event => {
 
     event.preventDefault();
 
-    if (isSending) return;
+    if (busy) return;
 
     // ربات‌ها فیلد مخفی را پر می‌کنند؛ بدون ارسال، موفقیت نمایش داده می‌شود.
     if (honeypot.value) {
-
       showMessage("مدارک شما ارسال شد.");
-
       return;
-
     }
 
-    const customerName = nameInput.value.trim();
-
-    if (!customerName) {
-
-      showMessage(
-        "لطفاً نام و نام خانوادگی را وارد کنید.",
-        true
-      );
-
-      nameInput.focus();
-
+    if (finalized) {
+      showMessage("برای سفارش تازه، فایل‌های جدید را انتخاب کنید.", true);
       return;
-
     }
 
-    if (!selectedFiles.length) {
-
-      showMessage(
-        "لطفاً حداقل یک فایل انتخاب کنید.",
-        true
-      );
-
+    if (!entries.length) {
+      showMessage("لطفاً حداقل یک فایل انتخاب کنید.", true);
       return;
+    }
 
+    const problem = validateOrder();
+
+    if (problem) {
+      showMessage(problem, true);
+      return;
     }
 
     // تا وقتی اتصال Supabase تنظیم نشده، چیزی ارسال نمی‌شود.
     if (!isSupabaseConfigured()) {
-
       showMessage(
         "ارسال آنلاین هنوز فعال نشده است. لطفاً از پیام‌رسان‌ها یا تماس تلفنی استفاده کنید.",
         true
       );
-
       return;
-
     }
-
-    setSending(true);
-
-    const total = selectedFiles.length;
-
-    sentInfo = { done: 0, total };
-
-    renderStats();
-
-    setProgress({
-      percent: 0,
-      label: "در حال آماده‌سازی ارسال...",
-      detail: "",
-      state: "active"
-    });
-
-    statusPanel.scrollIntoView({ behavior: "smooth", block: "nearest" });
 
     showMessage("");
 
-    try {
+    run(async () => {
 
-      await submitDocuments({
-        customerName,
-        files: selectedFiles,
-        onProgress: info => {
+      if (!submissionId) submissionId = createSubmissionId();
 
-          sentInfo = { done: info.completedFiles, total: info.fileCount };
+      await sendPending();
 
-          renderStats();
+      const failed = entries.filter(item => item.status === "error").length;
 
-          // تا پایان ثبت نهایی، حداکثر ۹۹٪ نشان داده می‌شود
-          const percent = info.totalBytes
-            ? Math.min(99, (info.loadedBytes / info.totalBytes) * 100)
-            : 0;
+      if (failed > 0) {
 
-          setProgress({
-            percent,
-            label:
-              "در حال ارسال فایل " + toFa(info.fileIndex) +
-              " از " + toFa(info.fileCount),
-            detail:
-              info.fileName + " · " +
-              formatSize(info.loadedBytes) + " از " +
-              formatSize(info.totalBytes),
-            state: "active"
-          });
+        showMessage(
+          `ارسال ${toFa(failed)} فایل کامل نشد. با دکمهٔ «تلاش دوباره» کنار همان فایل دوباره بفرستید.`,
+          true
+        );
 
-        }
-      });
+        return;
 
-      sentInfo = { done: total, total };
+      }
 
-      setProgress({
-        percent: 100,
-        label: "همهٔ فایل‌ها ارسال شد",
-        detail: "مدارک شما با موفقیت ثبت شد.",
-        state: "done"
-      });
+      await finalizeIfComplete();
 
-      selectedFiles = [];
-
-      nameInput.value = "";
-
-      renderFiles();
-
-      showMessage("مدارک شما با موفقیت ارسال شد.");
-
-    } catch (error) {
-
-      progress.classList.remove("is-active");
-      progress.classList.add("is-error");
-
-      progressLabel.textContent = "ارسال کامل نشد";
-      progressDetail.textContent = "فایل‌های انتخاب‌شده حفظ شده‌اند؛ دوباره تلاش کنید.";
-
-      showMessage(
-        error.message || "ارسال انجام نشد. دوباره تلاش کنید.",
-        true
-      );
-
-    } finally {
-
-      setSending(false);
-
-    }
+    });
 
   });
+
+  renderStats();
 
 }

@@ -211,96 +211,91 @@ async function uploadWithRetry(buildOptions, retries = 2) {
 
 }
 
-/*
-  ارسال مدارک:
-  فایل‌ها با نام تصادفی داخل پوشه‌ای به نام شناسه درخواست ذخیره می‌شوند
-  و در پایان، نام مشتری و فهرست فایل‌ها در جدول ثبت می‌شود.
+// سربرگ‌های احراز هویت
+// کلید قدیمی (anon) یک JWT است و باید در Authorization هم ارسال شود.
+// کلید جدید (sb_publishable_...) JWT نیست و فقط در apikey فرستاده می‌شود.
+function buildAuthHeaders(key) {
 
-  onProgress({ fileIndex, fileCount, completedFiles,
-               loadedBytes, totalBytes, fileName })
-  برای هر تغییر در پیشرفت صدا زده می‌شود.
+  const headers = { apikey: key };
+
+  if (key.startsWith("eyJ")) {
+    headers.Authorization = `Bearer ${key}`;
+  }
+
+  return headers;
+
+}
+
+// شناسهٔ یکتا برای هر سفارش؛ همهٔ فایل‌های یک سفارش داخل پوشه‌ای به همین نام ذخیره می‌شوند
+export function createSubmissionId() {
+
+  return createId();
+
+}
+
+/*
+  ارسال یک فایل (با تا ۲ بار تلاش مجدد خودکار برای قطعی اتصال).
+  onProgress(loadedBytes) برای هر تغییر پیشرفت صدا زده می‌شود.
+  خروجی: اطلاعات فایل ذخیره‌شده برای ثبت نهایی سفارش.
 */
-export async function submitDocuments({ customerName, files, onProgress }) {
+export async function uploadFile({ submissionId, file, index, onProgress }) {
 
   const { url, key } = getSupabaseConfig();
 
-  const submissionId = createId();
+  const authHeaders = buildAuthHeaders(key);
 
-  // کلید قدیمی (anon) یک JWT است و باید در Authorization هم ارسال شود.
-  // کلید جدید (sb_publishable_...) JWT نیست و فقط در apikey فرستاده می‌شود.
-  const authHeaders = { apikey: key };
+  const extension = getExtension(file.name);
 
-  if (key.startsWith("eyJ")) {
-    authHeaders.Authorization = `Bearer ${key}`;
-  }
+  const contentType =
+    file.type || MIME_BY_EXTENSION[extension] || "application/octet-stream";
 
-  const totalBytes = files.reduce((sum, file) => sum + file.size, 0);
+  // هر تلاش مسیر تازه می‌گیرد تا با فایل نیمه‌ذخیره‌شدهٔ تلاش قبلی تداخل نکند
+  const makePath = () =>
+    `${submissionId}/${String(index + 1).padStart(2, "0")}-` +
+    `${createId().slice(0, 8)}${extension ? "." + extension : ""}`;
 
-  let doneBytes = 0;
+  let path = "";
 
-  const stored = [];
+  await uploadWithRetry(() => {
 
-  const report = (index, loaded, completedFiles) => {
+    path = makePath();
 
-    if (!onProgress) return;
+    return {
+      url: `${url}/storage/v1/object/${STORAGE_BUCKET}/${path}`,
+      headers: {
+        ...authHeaders,
+        "Content-Type": contentType,
+        "x-upsert": "false"
+      },
+      body: file,
+      onProgress
+    };
 
-    onProgress({
-      fileIndex: index + 1,
-      fileCount: files.length,
-      completedFiles,
-      loadedBytes: Math.min(doneBytes + loaded, totalBytes),
-      totalBytes,
-      fileName: files[index].name
-    });
+  });
 
+  return {
+    original_name: file.name,
+    path,
+    size: file.size,
+    type: contentType
   };
 
-  for (let index = 0; index < files.length; index++) {
+}
 
-    const file = files[index];
+/*
+  ثبت نهایی سفارش (بعد از ارسال موفق همهٔ فایل‌ها):
+  نام مشتری، فهرست فایل‌ها و تنظیمات چاپ در جدول ذخیره می‌شود.
+*/
+export async function finalizeSubmission({
+  submissionId,
+  customerName,
+  stored,
+  printOptions
+}) {
 
-    const extension = getExtension(file.name);
+  const { url, key } = getSupabaseConfig();
 
-    const makePath = () =>
-      `${submissionId}/${String(index + 1).padStart(2, "0")}-` +
-      `${createId().slice(0, 8)}${extension ? "." + extension : ""}`;
-
-    let path = "";
-
-    const contentType =
-      file.type || MIME_BY_EXTENSION[extension] || "application/octet-stream";
-
-    report(index, 0, index);
-
-    await uploadWithRetry(() => {
-
-      path = makePath();
-
-      return {
-        url: `${url}/storage/v1/object/${STORAGE_BUCKET}/${path}`,
-        headers: {
-          ...authHeaders,
-          "Content-Type": contentType,
-          "x-upsert": "false"
-        },
-        body: file,
-        onProgress: loaded => report(index, loaded, index)
-      };
-
-    });
-
-    doneBytes += file.size;
-
-    report(index, 0, index + 1);
-
-    stored.push({
-      original_name: file.name,
-      path,
-      size: file.size,
-      type: contentType
-    });
-
-  }
+  const authHeaders = buildAuthHeaders(key);
 
   let response;
 
@@ -318,7 +313,8 @@ export async function submitDocuments({ customerName, files, onProgress }) {
         body: JSON.stringify({
           id: submissionId,
           customer_name: customerName.slice(0, 100),
-          files: stored
+          files: stored,
+          print_options: printOptions || null
         })
       }
     );
@@ -330,7 +326,18 @@ export async function submitDocuments({ customerName, files, onProgress }) {
   }
 
   if (!response.ok) {
-    throw new Error(describeError(response.status));
+
+    let serverMessage = "";
+
+    try {
+      const body = await response.json();
+      serverMessage = String(body.message || body.error || "").slice(0, 160);
+    } catch {
+      // پاسخ JSON نبود
+    }
+
+    throw new Error(describeError(response.status, serverMessage));
+
   }
 
   return submissionId;

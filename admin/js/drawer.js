@@ -54,6 +54,46 @@ function describeProgress(info) {
 
 }
 
+// ردیف‌های «تنظیمات چاپ» از روی داده‌ای که مشتری ثبت کرده (برچسب‌ها همراه سفارش ذخیره شده‌اند)
+function printSection(options) {
+
+  if (!options || typeof options !== "object") return null;
+
+  const labels = options.labels && typeof options.labels === "object" ? options.labels : {};
+
+  const rows = [
+    ["اندازهٔ کاغذ", labels.size || options.size],
+    ["رنگ چاپ", labels.color || options.color],
+    ["نوع چاپ", labels.sides || options.sides],
+    ["جنس کاغذ", labels.paper || options.paper],
+    ["تعداد نسخه", options.copies ? faNumber(Number(options.copies) || 0) : null]
+  ].filter(([, value]) => value);
+
+  if (!rows.length && !options.notes) return null;
+
+  return h(
+    "section",
+    { class: "drawer-section" },
+    h("div", { class: "section-head" }, h("h4", {}, "تنظیمات چاپ")),
+    h(
+      "div",
+      { class: "kv-list" },
+      rows.map(([label, value]) =>
+        h("div", { class: "kv-row" }, h("span", { class: "muted" }, label), h("strong", {}, String(value)))
+      )
+    ),
+    options.notes
+      ? h(
+          "div",
+          { class: "kv-notes" },
+          h("span", { class: "muted block" }, "توضیحات مشتری"),
+          h("p", {}, String(options.notes))
+        )
+      : null
+  );
+
+}
+
 function render() {
 
   $("#drawerTitle").textContent = current.customer_name;
@@ -341,6 +381,7 @@ function render() {
       h("label", { for: "drawerStatus" }, "وضعیت"),
       h("div", { class: "status-row" }, select, badge(current.status))
     ),
+    printSection(current.print_options),
     h(
       "section",
       { class: "drawer-section" },

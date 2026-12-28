@@ -58,11 +58,12 @@
 
       <div class="section-title" id="uploadTitle">ارسال آنلاین مدارک</div>
 
-      <div class="upload-card">
+      <form id="uploadForm" novalidate>
 
-        <form id="uploadForm" novalidate>
+        <!-- کادر ۱: فایل‌ها -->
+        <div class="upload-card" id="uploadCard">
 
-          <!-- اطلاعات و پیشرفت ارسال -->
+          <!-- اطلاعات بالای کادر -->
           <div class="upload-status" id="uploadStatus">
 
             <div class="stat-chips">
@@ -84,27 +85,6 @@
 
             </div>
 
-            <div class="progress" id="progress" hidden>
-
-              <div class="progress-head">
-                <span id="progressLabel"></span>
-                <strong id="progressPercent"></strong>
-              </div>
-
-              <div class="progress-track"
-                   id="progressTrack"
-                   role="progressbar"
-                   aria-labelledby="progressLabel"
-                   aria-valuemin="0"
-                   aria-valuemax="100"
-                   aria-valuenow="0">
-                <div class="progress-fill" id="progressFill"></div>
-              </div>
-
-              <small class="progress-detail" id="progressDetail"></small>
-
-            </div>
-
           </div>
 
           <label class="drop-zone" id="dropZone" for="fileInput">
@@ -123,10 +103,6 @@
 
             <span class="drop-text">یا برای انتخاب فایل کلیک کنید</span>
 
-            <small id="uploadHint">
-              امکان انتخاب چند فایل وجود دارد.
-            </small>
-
             <!-- ورودی فایل برای صفحه‌کلید و صفحه‌خوان قابل دسترس می‌ماند -->
             <input
               id="fileInput"
@@ -138,6 +114,25 @@
           </label>
 
           <div id="fileList" class="file-list"></div>
+
+        </div>
+
+        <!-- کادر ۲: تنظیمات چاپ (از js/config.js ساخته می‌شود) -->
+        <div class="upload-card print-card" id="printCard" hidden>
+
+          <div class="print-head">
+            <h3 id="printTitle"></h3>
+            <p id="printSubtitle"></p>
+          </div>
+
+          <div id="printOptions"></div>
+
+          <div class="print-summary" id="printSummary" aria-live="polite"></div>
+
+        </div>
+
+        <!-- کادر ۳: نام و ارسال -->
+        <div class="upload-card submit-card">
 
           <div class="field">
 
@@ -168,9 +163,9 @@
 
           <p id="formMessage" class="form-message" role="status" aria-live="polite"></p>
 
-        </form>
+        </div>
 
-      </div>
+      </form>
 
     </section>
 

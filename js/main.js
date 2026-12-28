@@ -1,5 +1,6 @@
 import { SITE_CONFIG } from "./config.js";
 import { initializeUpload } from "./upload.js";
+import { initPrintOptions } from "./print.js";
 
 // آیکن‌های بخش تماس
 const ICONS = {
@@ -163,8 +164,6 @@ function applyConfig() {
   document.querySelector("#uploadTitle").textContent =
     SITE_CONFIG.upload.title;
 
-  document.querySelector("#uploadHint").textContent =
-    SITE_CONFIG.upload.hint;
 
 }
 
@@ -179,7 +178,8 @@ if (
 ) {
 
   initializeUpload({
-    config: SITE_CONFIG.upload
+    config: SITE_CONFIG.upload,
+    print: initPrintOptions(SITE_CONFIG.upload.printOptions)
   });
 
 }

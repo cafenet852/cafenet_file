@@ -62,7 +62,7 @@ export async function listRequests({
 
   let query = client
     .from("submissions")
-    .select("id, customer_name, files, status, note, created_at", {
+    .select("id, customer_name, files, status, note, print_options, created_at", {
       count: "exact"
     });
 
