@@ -284,14 +284,18 @@ export async function uploadFile({ submissionId, file, index, onProgress }) {
 
 /*
   ثبت نهایی سفارش (بعد از ارسال موفق همهٔ فایل‌ها):
-  نام مشتری، فهرست فایل‌ها و تنظیمات چاپ در جدول ذخیره می‌شود.
+  نام مشتری و پوشه‌ها (هر پوشه با تنظیمات چاپ و فایل‌های خودش) در جدول ذخیره می‌شود.
+  فهرست تخت فایل‌ها هم برای آمار داشبورد در ستون files نگه داشته می‌شود.
 */
 export async function finalizeSubmission({
   submissionId,
   customerName,
-  stored,
-  printOptions
+  folders
 }) {
+
+  const flatFiles = folders.flatMap(folder =>
+    folder.files.map(file => ({ ...file, folder: folder.name }))
+  );
 
   const { url, key } = getSupabaseConfig();
 
@@ -313,8 +317,9 @@ export async function finalizeSubmission({
         body: JSON.stringify({
           id: submissionId,
           customer_name: customerName.slice(0, 100),
-          files: stored,
-          print_options: printOptions || null
+          files: flatFiles,
+          folders,
+          print_options: null
         })
       }
     );

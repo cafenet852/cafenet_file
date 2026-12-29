@@ -1115,3 +1115,32 @@ tr:last-child td {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+/* ---------- سفارش‌های چندپوشه‌ای ---------- */
+.folder-section {
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--bg);
+}
+
+.folder-section .section-head h4 {
+  color: var(--green);
+  font-size: 13px;
+}
+
+.folder-section .kv-list {
+  background: var(--card);
+}
+
+.folder-section .kv-notes {
+  background: var(--card);
+}
+
+.folder-files {
+  margin-top: 12px;
+}
+
+.folder-section .file-item {
+  background: var(--card);
+}

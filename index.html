@@ -60,100 +60,25 @@
 
       <form id="uploadForm" novalidate>
 
-        <!-- کادر ۱: فایل‌ها -->
-        <div class="upload-card" id="uploadCard">
+        <!-- پوشه‌ها (با جاوااسکریپت ساخته می‌شوند؛ هر پوشه فایل‌ها و تنظیمات چاپ خودش را دارد) -->
+        <div id="folders" class="folders"></div>
 
-          <!-- اطلاعات بالای کادر -->
-          <div class="upload-status" id="uploadStatus">
+        <!-- ساخت پوشهٔ جدید -->
+        <button id="addFolderBtn" class="add-folder" type="button">
+          <span class="add-folder-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                 stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>
+              <path d="M12 10.5v5M9.5 13h5"/>
+            </svg>
+          </span>
+          <span class="add-folder-text">
+            <strong>ساخت پوشهٔ جدید</strong>
+            <small>برای فایل‌هایی که تنظیمات چاپ متفاوت دارند</small>
+          </span>
+        </button>
 
-            <div class="stat-chips">
-
-              <div class="stat-chip">
-                <span>فایل‌های انتخاب‌شده</span>
-                <strong id="statSelected">۰</strong>
-              </div>
-
-              <div class="stat-chip">
-                <span>حجم کل</span>
-                <strong id="statSize">۰</strong>
-              </div>
-
-              <div class="stat-chip">
-                <span>ارسال‌شده</span>
-                <strong id="statSent">—</strong>
-              </div>
-
-            </div>
-
-          </div>
-
-          <label class="drop-zone" id="dropZone" for="fileInput">
-
-            <span class="upload-symbol" aria-hidden="true">
-              <svg viewBox="0 0 24 24" fill="none"
-                   stroke="currentColor" stroke-width="1.8"
-                   stroke-linecap="round" stroke-linejoin="round">
-                <path d="M12 16V4"/>
-                <path d="M7 9l5-5 5 5"/>
-                <path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/>
-              </svg>
-            </span>
-
-            <strong>فایل‌ها را اینجا رها کنید</strong>
-
-            <span class="drop-text">یا برای انتخاب فایل کلیک کنید</span>
-
-            <!-- ورودی فایل برای صفحه‌کلید و صفحه‌خوان قابل دسترس می‌ماند -->
-            <input
-              id="fileInput"
-              class="visually-hidden"
-              type="file"
-              multiple
-            >
-
-          </label>
-
-          <div id="fileList" class="file-list"></div>
-
-        </div>
-
-        <!-- کادر ۲: تنظیمات چاپ (از js/config.js ساخته می‌شود) -->
-        <div class="upload-card print-card" id="printCard" hidden>
-
-          <h3 class="print-head">
-            <button class="print-toggle" id="printToggle" type="button"
-                    aria-expanded="true" aria-controls="printBody">
-
-              <span class="print-toggle-text">
-                <span class="print-title" id="printTitle"></span>
-                <span class="print-sub" id="printSubtitle"></span>
-                <!-- هنگام بسته بودن کادر، خلاصهٔ انتخاب‌ها اینجا دیده می‌شود -->
-                <span class="print-sum" id="printSummaryInline"></span>
-              </span>
-
-              <span class="print-chevron" aria-hidden="true">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                     stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M6 9l6 6 6-6"/>
-                </svg>
-              </span>
-
-            </button>
-          </h3>
-
-          <div class="print-collapse" id="printBody">
-            <div class="print-collapse-inner">
-
-              <div id="printOptions"></div>
-
-              <div class="print-summary" id="printSummary" aria-live="polite"></div>
-
-            </div>
-          </div>
-
-        </div>
-
-        <!-- کادر ۳: نام و ارسال -->
+        <!-- نام و ارسال -->
         <div class="upload-card submit-card">
 
           <div class="field">

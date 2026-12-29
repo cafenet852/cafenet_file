@@ -5,90 +5,37 @@ import {
   uploadFile
 } from "./supabase.js";
 
-// ساخت عنصر DOM بدون innerHTML (نام فایل‌ها هرگز به‌عنوان HTML تفسیر نمی‌شود)
-function el(tag, attrs = {}, ...children) {
+import { createPrintOptions } from "./print.js";
+import { el, formatSize, icon, makeFold, toFa } from "./ui.js";
 
-  const element = document.createElement(tag);
+const MAX_FOLDER_NAME = 40;
 
-  for (const [key, value] of Object.entries(attrs)) {
-
-    if (value === false || value === null || value === undefined) continue;
-
-    if (key === "class") {
-      element.className = value;
-    } else if (value === true) {
-      element.setAttribute(key, "");
-    } else {
-      element.setAttribute(key, value);
-    }
-
-  }
-
-  children.flat().forEach(child => {
-    if (child !== null && child !== undefined && child !== false) {
-      element.append(child instanceof Node ? child : document.createTextNode(String(child)));
-    }
-  });
-
-  return element;
-
-}
-
-export function initializeUpload({ config, print }) {
+export function initializeUpload({ config }) {
 
   const form = document.querySelector("#uploadForm");
-  const input = document.querySelector("#fileInput");
-  const dropZone = document.querySelector("#dropZone");
-  const fileList = document.querySelector("#fileList");
+  const foldersEl = document.querySelector("#folders");
+  const addButton = document.querySelector("#addFolderBtn");
   const message = document.querySelector("#formMessage");
   const nameInput = document.querySelector("#customerName");
   const honeypot = document.querySelector("#website");
   const submitButton = document.querySelector("#submitButton");
 
-  const statSelected = document.querySelector("#statSelected");
-  const statSize = document.querySelector("#statSize");
-  const statSent = document.querySelector("#statSent");
-
   const allowedExtensions = config.allowedExtensions || [];
   const blockedExtensions = config.blockedExtensions || [];
+  const maxFolders = config.maxFolders || 20;
 
-  const numberFormat = new Intl.NumberFormat("fa-IR", {
-    maximumFractionDigits: 1
-  });
-
-  // هر آیتم: { id, file, status, loaded, error, stored, dom }
+  // هر پوشه: { id, customName, entries, print, ui }
+  // هر فایل: { id, file, status, loaded, error, stored, dom }
   // status: idle | queued | uploading | done | error
-  let entries = [];
-  let nextId = 1;
+  let folders = [];
+  let nextFolderId = 1;
+  let nextEntryId = 1;
 
   let submissionId = null;
   let busy = false;
   let finalized = false;
 
-  input.multiple = config.multiple !== false;
-
-  // محدود کردن پنجرهٔ انتخاب فایل (فقط وقتی فهرست مجاز مشخص شده باشد)
-  if (allowedExtensions.length > 0) {
-    input.accept = allowedExtensions.map(ext => "." + ext).join(",");
-  }
-
   // ---------- ابزارها ----------
-  const toFa = value => numberFormat.format(value);
-
-  function formatSize(bytes) {
-
-    if (bytes < 1024) return toFa(bytes) + " بایت";
-
-    if (bytes < 1024 * 1024) return toFa(bytes / 1024) + " کیلوبایت";
-
-    if (bytes < 1024 * 1024 * 1024) {
-      return toFa(bytes / (1024 * 1024)) + " مگابایت";
-    }
-
-    return toFa(bytes / (1024 * 1024 * 1024)) + " گیگابایت";
-
-  }
-
   function showMessage(text, error = false) {
 
     message.textContent = text;
@@ -97,34 +44,69 @@ export function initializeUpload({ config, print }) {
 
   }
 
-  function getExtension(name) {
+  const getExtension = name =>
+    name.includes(".") ? name.split(".").pop().toLowerCase() : "";
 
-    return name.includes(".")
-      ? name.split(".").pop().toLowerCase()
-      : "";
+  const allEntries = () => folders.flatMap(folder => folder.entries);
+
+  const folderName = folder =>
+    folder.customName || `پوشه ${toFa(folders.indexOf(folder) + 1)}`;
+
+  // ---------- خلاصهٔ سرتیتر هر پوشه ----------
+  function renderFolderSummary(folder) {
+
+    const count = folder.entries.length;
+
+    const total = folder.entries.reduce((sum, item) => sum + item.file.size, 0);
+
+    const parts = [count ? `${toFa(count)} فایل · ${formatSize(total)}` : "بدون فایل"];
+
+    const started = folder.entries.some(item => item.status !== "idle");
+
+    if (started) {
+
+      const done = folder.entries.filter(item => item.status === "done").length;
+      const failed = folder.entries.filter(item => item.status === "error").length;
+
+      parts.push(`${toFa(done)} از ${toFa(count)} ارسال شد`);
+
+      if (failed) parts.push(`${toFa(failed)} خطا`);
+
+    }
+
+    folder.ui.sum.textContent = parts.join(" · ");
+
+    folder.ui.sum.classList.toggle(
+      "has-error",
+      folder.entries.some(item => item.status === "error")
+    );
+
+    folder.ui.printSum.textContent = folder.print ? folder.print.getSummary() : "";
+
+    folder.ui.filesSum.textContent =
+      count ? `${toFa(count)} فایل · ${formatSize(total)}` : "";
+
+    folder.ui.filesFold.root.hidden = count === 0;
 
   }
 
-  // ---------- اطلاعات بالای کادر ----------
-  function renderStats() {
+  function renderNames() {
 
-    const totalBytes = entries.reduce((sum, item) => sum + item.file.size, 0);
+    folders.forEach(folder => {
 
-    statSelected.textContent =
-      toFa(entries.length) + " از " + toFa(config.maxFiles);
+      folder.ui.name.textContent = folderName(folder);
 
-    statSize.textContent =
-      (entries.length ? formatSize(totalBytes) : "۰") +
-      (config.maxTotalSizeMB
-        ? " از " + toFa(config.maxTotalSizeMB) + " مگابایت"
-        : "");
+      // حذف فقط وقتی بیش از یک پوشه هست و فایلی از آن ارسال نشده است
+      folder.ui.remove.hidden =
+        busy ||
+        folders.length < 2 ||
+        folder.entries.some(item => item.status === "done");
 
-    const started = entries.some(item => item.status !== "idle");
+      folder.ui.rename.disabled = busy;
 
-    statSent.textContent = started
-      ? toFa(entries.filter(item => item.status === "done").length) +
-        " از " + toFa(entries.length)
-      : "—";
+    });
+
+    addButton.disabled = busy;
 
   }
 
@@ -240,25 +222,23 @@ export function initializeUpload({ config, print }) {
 
   }
 
-  function renderFiles() {
+  function renderFolderFiles(folder) {
 
-    fileList.replaceChildren(...entries.map(buildRow));
+    folder.ui.fileList.replaceChildren(...folder.entries.map(buildRow));
 
-    renderStats();
+    renderFolderSummary(folder);
 
   }
 
-  // ---------- افزودن فایل ----------
-  function addFiles(files) {
+  // ---------- افزودن فایل به یک پوشه ----------
+  function addFiles(folder, files) {
 
     if (busy) return;
 
     // با انتخاب فایل جدید بعد از یک ارسال موفق، سفارش تازه شروع می‌شود
     if (finalized) {
-      entries = [];
-      finalized = false;
-      submissionId = null;
-      showMessage("");
+      resetOrder();
+      folder = folders[0];
     }
 
     const errors = [];
@@ -284,7 +264,9 @@ export function initializeUpload({ config, print }) {
         continue;
       }
 
-      const duplicate = entries.some(item =>
+      // تکراری بودن فقط داخل همین پوشه بررسی می‌شود
+      // (ممکن است همان فایل با تنظیمات چاپ دیگر در پوشهٔ دیگر هم لازم باشد)
+      const duplicate = folder.entries.some(item =>
         item.file.name === file.name &&
         item.file.size === file.size &&
         item.file.lastModified === file.lastModified
@@ -294,7 +276,7 @@ export function initializeUpload({ config, print }) {
 
       if (config.maxTotalSizeMB) {
 
-        const currentTotal = entries.reduce((sum, item) => sum + item.file.size, 0);
+        const currentTotal = allEntries().reduce((sum, item) => sum + item.file.size, 0);
 
         if (currentTotal + file.size > config.maxTotalSizeMB * 1024 * 1024) {
           errors.push(
@@ -305,13 +287,13 @@ export function initializeUpload({ config, print }) {
 
       }
 
-      if (entries.length >= config.maxFiles) {
-        errors.push(`حداکثر ${toFa(config.maxFiles)} فایل می‌توانید انتخاب کنید.`);
+      if (allEntries().length >= config.maxFiles) {
+        errors.push(`حداکثر ${toFa(config.maxFiles)} فایل در هر سفارش مجاز است.`);
         break;
       }
 
-      entries.push({
-        id: nextId++,
+      folder.entries.push({
+        id: nextEntryId++,
         file,
         status: "idle",
         loaded: 0,
@@ -322,7 +304,7 @@ export function initializeUpload({ config, print }) {
 
     }
 
-    renderFiles();
+    renderFolderFiles(folder);
 
     // اگر خطاها زیاد بود، فقط سه مورد اول و تعداد بقیه نمایش داده می‌شود
     const shown = errors.slice(0, 3);
@@ -332,6 +314,294 @@ export function initializeUpload({ config, print }) {
     }
 
     showMessage(shown.join(" "), errors.length > 0);
+
+  }
+
+  // ---------- ساخت یک پوشه ----------
+  function createFolder({ copyFrom = null, animate = false } = {}) {
+
+    const folder = {
+      id: nextFolderId++,
+      customName: "",
+      entries: [],
+      print: null,
+      ui: {}
+    };
+
+    // ورودی فایل و کادر رهاکردن
+    const inputId = `files-input-${folder.id}`;
+
+    const input = el("input", {
+      id: inputId,
+      class: "visually-hidden",
+      type: "file",
+      multiple: config.multiple !== false
+    });
+
+    if (allowedExtensions.length > 0) {
+      input.accept = allowedExtensions.map(ext => "." + ext).join(",");
+    }
+
+    const dropZone = el("label", { class: "drop-zone", for: inputId },
+      el("span", { class: "upload-symbol", "aria-hidden": "true" }, icon("upload")),
+      el("strong", {}, "فایل‌ها را اینجا رها کنید"),
+      el("span", { class: "drop-text" }, "یا برای انتخاب فایل کلیک کنید"),
+      input
+    );
+
+    input.addEventListener("change", event => {
+
+      addFiles(folder, event.target.files);
+
+      // امکان انتخاب دوبارهٔ همان فایل
+      input.value = "";
+
+    });
+
+    ["dragenter", "dragover"].forEach(eventName => {
+      dropZone.addEventListener(eventName, event => {
+        event.preventDefault();
+        dropZone.classList.add("is-dragging");
+      });
+    });
+
+    ["dragleave", "drop"].forEach(eventName => {
+      dropZone.addEventListener(eventName, event => {
+        event.preventDefault();
+        dropZone.classList.remove("is-dragging");
+      });
+    });
+
+    dropZone.addEventListener("drop", event => {
+      addFiles(folder, event.dataTransfer.files);
+    });
+
+    // فهرست فایل‌ها (باز و بسته‌شونده)
+    const fileList = el("div", { class: "file-list" });
+
+    const filesSum = el("span", { class: "fold-sum is-always" });
+
+    const filesFold = makeFold({
+      className: "sub-fold files-fold",
+      open: true,
+      head: el("span", { class: "fold-text" },
+        el("span", { class: "fold-title" }, "فایل‌ها"),
+        filesSum),
+      children: [fileList]
+    });
+
+    filesFold.root.hidden = true;
+
+    // حذف و تلاش دوباره (روی ردیف هر فایل)
+    fileList.addEventListener("click", event => {
+
+      const button = event.target.closest("[data-action]");
+
+      if (!button || busy) return;
+
+      const row = button.closest("[data-id]");
+
+      const entry = folder.entries.find(item => String(item.id) === row.dataset.id);
+
+      if (!entry) return;
+
+      if (button.dataset.action === "remove") {
+
+        if (entry.status !== "idle" && entry.status !== "error") return;
+
+        folder.entries = folder.entries.filter(item => item !== entry);
+
+        if (!allEntries().length) submissionId = null;
+
+        renderFolderFiles(folder);
+        renderNames();
+
+        showMessage("");
+
+        return;
+
+      }
+
+      if (button.dataset.action === "retry") {
+
+        showMessage("");
+
+        run(async () => {
+
+          await uploadEntry(folder, entry);
+
+          // اگر با این تلاش همهٔ فایل‌ها ارسال شدند، سفارش خودکار ثبت می‌شود
+          if (allEntries().every(item => item.status === "done")) {
+            await finalizeIfComplete();
+          }
+
+        });
+
+      }
+
+    });
+
+    // تنظیمات چاپ همین پوشه
+    folder.print = createPrintOptions(
+      config.printOptions,
+      String(folder.id),
+      // در لحظهٔ ساخت، سرتیتر پوشه هنوز وجود ندارد؛ بعداً خلاصه‌ها یک‌جا ساخته می‌شود
+      () => {
+        if (folder.ui.sum) renderFolderSummary(folder);
+      }
+    );
+
+    if (folder.print && copyFrom && copyFrom.print) {
+      folder.print.setValues(copyFrom.print.getValues());
+    }
+
+    // سرتیتر پوشه
+    const name = el("span", { class: "folder-name" });
+    const sum = el("span", { class: "folder-sum" });
+    const printSum = el("span", { class: "folder-sum folder-sum-print" });
+
+    const rename = el("button", {
+      class: "fold-tool",
+      type: "button",
+      "aria-label": "تغییر نام پوشه"
+    }, icon("pencil"));
+
+    const remove = el("button", {
+      class: "fold-tool is-danger",
+      type: "button",
+      "aria-label": "حذف پوشه"
+    }, icon("close"));
+
+    // ردیف تغییر نام
+    const renameInput = el("input", {
+      class: "rename-input",
+      type: "text",
+      maxlength: String(MAX_FOLDER_NAME),
+      "aria-label": "نام پوشه"
+    });
+
+    const renameRow = el("div", { class: "rename-row", hidden: true },
+      renameInput,
+      el("span", { class: "rename-hint" }, "Enter برای ثبت")
+    );
+
+    const commitRename = () => {
+
+      if (renameRow.hidden) return;
+
+      const value = renameInput.value
+        .replace(/[\u0000-\u001f]/g, "")
+        .trim()
+        .slice(0, MAX_FOLDER_NAME);
+
+      folder.customName = value;
+
+      renameRow.hidden = true;
+
+      renderNames();
+
+    };
+
+    rename.addEventListener("click", () => {
+
+      if (busy) return;
+
+      if (!renameRow.hidden) {
+        commitRename();
+        return;
+      }
+
+      renameInput.value = folderName(folder);
+      renameRow.hidden = false;
+      renameInput.focus();
+      renameInput.select();
+
+    });
+
+    renameInput.addEventListener("keydown", event => {
+
+      if (event.key === "Enter") {
+        event.preventDefault();
+        commitRename();
+      } else if (event.key === "Escape") {
+        renameRow.hidden = true;
+      }
+
+    });
+
+    renameInput.addEventListener("blur", commitRename);
+
+    remove.addEventListener("click", () => {
+
+      if (busy) return;
+
+      removeFolder(folder);
+
+    });
+
+    const fold = makeFold({
+      className: "folder-fold",
+      open: true,
+      head: el("span", { class: "folder-head" },
+        el("span", { class: "folder-icon", "aria-hidden": "true" }, icon("folder")),
+        el("span", { class: "folder-text" }, name, sum, printSum)),
+      tools: [rename, remove],
+      children: [renameRow, dropZone, filesFold.root, folder.print ? folder.print.element : null]
+    });
+
+    const root = el("div", { class: "upload-card folder-card" + (animate ? " is-new" : ""), "data-folder": String(folder.id) },
+      fold.root);
+
+    folder.ui = { root, fold, name, sum, printSum, rename, remove, fileList, filesSum, filesFold, input };
+
+    folders.push(folder);
+
+    foldersEl.append(root);
+
+    renderFolderSummary(folder);
+    renderNames();
+
+    return folder;
+
+  }
+
+  function removeFolder(folder) {
+
+    if (folders.length < 2 || folder.entries.some(item => item.status === "done")) return;
+
+    folders = folders.filter(item => item !== folder);
+
+    if (!allEntries().length) submissionId = null;
+
+    const root = folder.ui.root;
+
+    root.classList.add("is-removing");
+
+    const finish = () => root.remove();
+
+    root.addEventListener("animationend", finish, { once: true });
+
+    // اگر انیمیشن اجرا نشد (مثلاً کاهش حرکت)، بعد از مدتی حذف می‌شود
+    setTimeout(finish, 400);
+
+    renderNames();
+
+    showMessage("");
+
+  }
+
+  // سفارش تازه: همهٔ پوشه‌ها پاک می‌شود و یک پوشهٔ خالی ساخته می‌شود
+  function resetOrder() {
+
+    folders = [];
+    finalized = false;
+    submissionId = null;
+
+    foldersEl.replaceChildren();
+
+    createFolder();
+
+    showMessage("");
 
   }
 
@@ -348,9 +618,15 @@ export function initializeUpload({ config, print }) {
 
     submitButton.textContent = value ? "در حال ارسال..." : "ارسال مدارک";
 
-    if (print) print.setDisabled(value);
+    folders.forEach(folder => {
 
-    entries.forEach(applyRow);
+      if (folder.print) folder.print.setDisabled(value);
+
+      folder.entries.forEach(applyRow);
+
+    });
+
+    renderNames();
 
   }
 
@@ -375,21 +651,21 @@ export function initializeUpload({ config, print }) {
   }
 
   // ---------- ارسال هر فایل ----------
-  async function uploadEntry(entry) {
+  async function uploadEntry(folder, entry) {
 
     entry.status = "uploading";
     entry.loaded = 0;
     entry.error = "";
 
     applyRow(entry);
-    renderStats();
+    renderFolderSummary(folder);
 
     try {
 
       entry.stored = await uploadFile({
         submissionId,
         file: entry.file,
-        index: entries.indexOf(entry),
+        index: allEntries().indexOf(entry),
         onProgress: loaded => {
           entry.loaded = loaded;
           applyRow(entry);
@@ -404,29 +680,42 @@ export function initializeUpload({ config, print }) {
       entry.status = "error";
       entry.error = error.message || "ارسال انجام نشد.";
 
+      // پوشه و فهرست فایل‌ها باز می‌شوند تا دکمهٔ «تلاش دوباره» دیده شود
+      folder.ui.fold.setOpen(true);
+      folder.ui.filesFold.setOpen(true);
+
     }
 
     applyRow(entry);
-    renderStats();
+    renderFolderSummary(folder);
 
   }
 
   async function sendPending() {
 
-    const pending = entries.filter(
-      item => item.status === "idle" || item.status === "error"
-    );
+    const pending = [];
 
-    pending.forEach(item => {
+    folders.forEach(folder => {
+
+      folder.entries.forEach(item => {
+
+        if (item.status === "idle" || item.status === "error") {
+          pending.push([folder, item]);
+        }
+
+      });
+
+    });
+
+    pending.forEach(([folder, item]) => {
       item.status = "queued";
       item.error = "";
       applyRow(item);
+      renderFolderSummary(folder);
     });
 
-    renderStats();
-
-    for (const item of pending) {
-      await uploadEntry(item);
+    for (const [folder, item] of pending) {
+      await uploadEntry(folder, item);
     }
 
   }
@@ -439,16 +728,31 @@ export function initializeUpload({ config, print }) {
       return "لطفاً نام و نام خانوادگی را وارد کنید.";
     }
 
-    const problem = print ? print.validate() : "";
+    for (const folder of folders) {
 
-    // اگر مشکل در تنظیمات چاپ است، کادر بسته‌شده باز می‌شود تا کاربر آن را ببیند
-    if (problem && print) print.reveal();
+      if (!folder.entries.length || !folder.print) continue;
 
-    return problem;
+      const problem = folder.print.validate();
+
+      if (problem) {
+
+        // پوشه و کادر چاپ باز می‌شود تا کاربر خطا را ببیند
+        folder.ui.fold.setOpen(true);
+        folder.print.reveal();
+
+        return `${folderName(folder)}: ${problem}`;
+
+      }
+
+    }
+
+    return "";
 
   }
 
   async function finalizeIfComplete() {
+
+    const entries = allEntries();
 
     if (!entries.length || entries.some(item => item.status !== "done")) {
       return false;
@@ -461,11 +765,19 @@ export function initializeUpload({ config, print }) {
       return false;
     }
 
+    // پوشه‌های خالی نادیده گرفته می‌شوند
+    const payload = folders
+      .filter(folder => folder.entries.length)
+      .map(folder => ({
+        name: folderName(folder),
+        print_options: folder.print ? folder.print.getValues() : null,
+        files: folder.entries.map(item => item.stored)
+      }));
+
     await finalizeSubmission({
       submissionId,
       customerName: nameInput.value.trim(),
-      stored: entries.map(item => item.stored),
-      printOptions: print ? print.getValues() : null
+      folders: payload
     });
 
     finalized = true;
@@ -489,83 +801,37 @@ export function initializeUpload({ config, print }) {
 
   });
 
-  input.addEventListener("change", event => {
-
-    addFiles(event.target.files);
-
-    // امکان انتخاب دوبارهٔ همان فایل
-    input.value = "";
-
-  });
-
   // اگر فایل بیرون از کادر رها شود، مرورگر آن را باز نکند
   ["dragover", "drop"].forEach(eventName => {
     window.addEventListener(eventName, event => event.preventDefault());
   });
 
-  ["dragenter", "dragover"].forEach(eventName => {
-    dropZone.addEventListener(eventName, event => {
-      event.preventDefault();
-      dropZone.classList.add("is-dragging");
-    });
-  });
+  addButton.addEventListener("click", () => {
 
-  ["dragleave", "drop"].forEach(eventName => {
-    dropZone.addEventListener(eventName, event => {
-      event.preventDefault();
-      dropZone.classList.remove("is-dragging");
-    });
-  });
+    if (busy) return;
 
-  dropZone.addEventListener("drop", event => {
-    addFiles(event.dataTransfer.files);
-  });
+    if (finalized) resetOrder();
 
-  // حذف فایل و تلاش دوباره (روی ردیف هر فایل)
-  fileList.addEventListener("click", event => {
-
-    const button = event.target.closest("[data-action]");
-
-    if (!button || busy) return;
-
-    const row = button.closest("[data-id]");
-
-    const entry = entries.find(item => String(item.id) === row.dataset.id);
-
-    if (!entry) return;
-
-    if (button.dataset.action === "remove") {
-
-      if (entry.status !== "idle" && entry.status !== "error") return;
-
-      entries = entries.filter(item => item !== entry);
-
-      if (!entries.length) submissionId = null;
-
-      renderFiles();
-
-      showMessage("");
-
+    if (folders.length >= maxFolders) {
+      showMessage(`حداکثر ${toFa(maxFolders)} پوشه در هر سفارش مجاز است.`, true);
       return;
-
     }
 
-    if (button.dataset.action === "retry") {
+    showMessage("");
 
-      showMessage("");
+    const previous = folders[folders.length - 1];
 
-      run(async () => {
+    // پوشه‌های قبلی جمع می‌شوند تا صفحه بلند نشود
+    folders.forEach(folder => folder.ui.fold.setOpen(false));
 
-        await uploadEntry(entry);
+    // انیمیشن کوتاه روی دکمه
+    addButton.classList.remove("is-pressed");
+    void addButton.offsetWidth;
+    addButton.classList.add("is-pressed");
 
-        // اگر با این تلاش همهٔ فایل‌ها ارسال شدند، سفارش خودکار ثبت می‌شود
-        if (entries.every(item => item.status === "done")) {
-          await finalizeIfComplete();
-        }
+    const folder = createFolder({ copyFrom: previous, animate: true });
 
-      });
-
-    }
+    folder.ui.root.scrollIntoView({ behavior: "smooth", block: "nearest" });
 
   });
 
@@ -586,7 +852,7 @@ export function initializeUpload({ config, print }) {
       return;
     }
 
-    if (!entries.length) {
+    if (!allEntries().length) {
       showMessage("لطفاً حداقل یک فایل انتخاب کنید.", true);
       return;
     }
@@ -615,7 +881,7 @@ export function initializeUpload({ config, print }) {
 
       await sendPending();
 
-      const failed = entries.filter(item => item.status === "error").length;
+      const failed = allEntries().filter(item => item.status === "error").length;
 
       if (failed > 0) {
 
@@ -634,6 +900,6 @@ export function initializeUpload({ config, print }) {
 
   });
 
-  renderStats();
+  createFolder();
 
 }

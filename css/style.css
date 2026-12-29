@@ -205,17 +205,20 @@ form > .upload-card + .upload-card {
 }
 
 /* ---------- تنظیمات چاپ ---------- */
-.print-head {
-  margin: 0;
-  font-size: inherit;
+/* ---------- بخش باز و بسته‌شونده (پوشه، فهرست فایل‌ها، تنظیمات چاپ) ---------- */
+.fold-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
-.print-toggle {
+.fold-toggle {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  width: 100%;
+  flex: 1;
+  min-width: 0;
   padding: 0;
   border: 0;
   background: transparent;
@@ -225,37 +228,38 @@ form > .upload-card + .upload-card {
   cursor: pointer;
 }
 
-.print-toggle-text {
+.fold-text {
   display: grid;
   gap: 4px;
   min-width: 0;
 }
 
-.print-title {
-  font-size: 15px;
+.fold-title {
+  font-size: 14px;
   font-weight: 800;
   color: var(--green-dark);
 }
 
-.print-sub,
-.print-sum {
+.fold-sub,
+.fold-sum {
   font-size: 12px;
   font-weight: 400;
   line-height: 1.9;
   color: var(--muted);
 }
 
-.print-sum {
+.fold-sum {
   color: var(--green-dark);
   font-weight: 600;
 }
 
-.print-card:not(.is-collapsed) .print-sum,
-.print-card.is-collapsed .print-sub {
+/* توضیح هنگام باز بودن؛ خلاصه هنگام بسته بودن */
+.fold:not(.is-collapsed) > .fold-head .fold-sum:not(.is-always),
+.fold.is-collapsed > .fold-head .fold-sub {
   display: none;
 }
 
-.print-chevron {
+.fold-chevron {
   flex: none;
   width: 34px;
   height: 34px;
@@ -267,28 +271,28 @@ form > .upload-card + .upload-card {
   transition: transform .35s cubic-bezier(.4, 0, .2, 1), background-color .2s ease;
 }
 
-.print-chevron svg {
+.fold-chevron svg {
   width: 18px;
   height: 18px;
 }
 
-.print-toggle:hover .print-chevron {
+.fold-toggle:hover .fold-chevron {
   background: #d9ece3;
 }
 
-.print-toggle:focus-visible {
+.fold-toggle:focus-visible {
   outline: 3px solid var(--green);
   outline-offset: 4px;
   border-radius: 12px;
 }
 
 /* باز: فلش رو به بالا؛ بسته: فلش رو به پایین */
-.print-card:not(.is-collapsed) .print-chevron {
+.fold:not(.is-collapsed) > .fold-head .fold-chevron {
   transform: rotate(180deg);
 }
 
 /* باز و بسته شدن نرم (تغییر ارتفاع بدون محاسبهٔ جاوااسکریپت) */
-.print-collapse {
+.fold-body {
   display: grid;
   grid-template-rows: 1fr;
   opacity: 1;
@@ -297,7 +301,7 @@ form > .upload-card + .upload-card {
     opacity .3s ease;
 }
 
-.print-collapse-inner {
+.fold-inner {
   min-height: 0;
   overflow: hidden;
   /* فضای کم برای دیده شدن حاشیهٔ فوکوس و سایهٔ انیمیشن */
@@ -305,14 +309,283 @@ form > .upload-card + .upload-card {
   margin: -6px -8px -2px;
 }
 
-.print-card.is-collapsed .print-collapse {
+.fold.is-collapsed > .fold-body {
   grid-template-rows: 0fr;
   opacity: 0;
 }
 
-.print-card.is-collapsed .print-collapse-inner {
+.fold.is-collapsed > .fold-body > .fold-inner {
   visibility: hidden;
   transition: visibility 0s linear .38s;
+}
+
+.sub-fold {
+  margin-top: 14px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: #fcfefd;
+}
+
+.print-fold.is-locked .opt-chip,
+.print-fold.is-locked .opt-list {
+  opacity: .6;
+  pointer-events: none;
+}
+
+/* ---------- پوشه‌ها ---------- */
+.folders {
+  display: grid;
+  gap: 14px;
+}
+
+.folder-card {
+  transform-origin: top center;
+}
+
+.folder-card.is-new {
+  animation: folder-in .5s cubic-bezier(.2, .9, .3, 1);
+}
+
+.folder-card.is-removing {
+  animation: folder-out .28s ease forwards;
+  pointer-events: none;
+}
+
+@keyframes folder-in {
+  from { opacity: 0; transform: translateY(16px) scale(.97); }
+  to   { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes folder-out {
+  to { opacity: 0; transform: translateY(-8px) scale(.97); }
+}
+
+.folder-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.folder-icon {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 13px;
+  background: var(--green-light);
+  color: var(--green);
+  display: grid;
+  place-items: center;
+}
+
+.folder-icon svg {
+  width: 21px;
+  height: 21px;
+}
+
+.folder-text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.folder-name {
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--green-dark);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  unicode-bidi: plaintext;
+}
+
+.folder-sum {
+  font-size: 11px;
+  line-height: 1.8;
+  color: var(--muted);
+}
+
+.folder-sum.has-error {
+  color: var(--danger);
+}
+
+.folder-sum-print {
+  color: var(--green-dark);
+}
+
+.folder-sum-print:empty {
+  display: none;
+}
+
+.fold-tool {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: background-color .2s ease, color .2s ease;
+}
+
+.fold-tool svg {
+  width: 17px;
+  height: 17px;
+}
+
+.fold-tool:hover:not(:disabled) {
+  background: var(--green-light);
+  color: var(--green);
+}
+
+.fold-tool.is-danger:hover:not(:disabled) {
+  background: var(--danger-light);
+  color: var(--danger);
+}
+
+.fold-tool:disabled {
+  opacity: .4;
+  cursor: not-allowed;
+}
+
+.fold-tool:focus-visible {
+  outline: 3px solid var(--green);
+  outline-offset: 2px;
+}
+
+.folder-fold > .fold-body > .fold-inner > :first-child {
+  margin-top: 16px;
+}
+
+.rename-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 4px;
+}
+
+.rename-input {
+  flex: 1;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--green);
+  border-radius: 12px;
+  background: var(--white);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  outline: 3px solid var(--green-light);
+}
+
+.rename-hint {
+  flex: none;
+  font-size: 10px;
+  color: var(--muted);
+}
+
+/* ---------- دکمهٔ ساخت پوشهٔ جدید ---------- */
+.add-folder {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  margin-top: 14px;
+  padding: 14px 16px;
+  border: 1.5px dashed #9fcdb9;
+  border-radius: 19px;
+  background: linear-gradient(135deg, #f5fbf8, #eef7f2);
+  color: var(--green-dark);
+  font: inherit;
+  text-align: right;
+  cursor: pointer;
+  overflow: hidden;
+  transition:
+    transform .25s cubic-bezier(.3, 1.3, .5, 1),
+    border-color .25s ease,
+    box-shadow .25s ease,
+    background-color .25s ease;
+}
+
+.add-folder::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at center, rgba(23, 107, 83, .22), transparent 62%);
+  opacity: 0;
+  transform: scale(.4);
+  pointer-events: none;
+}
+
+.add-folder.is-pressed::after {
+  animation: add-ripple .6s ease-out;
+}
+
+.add-folder-icon {
+  flex: none;
+  width: 46px;
+  height: 46px;
+  border-radius: 15px;
+  background: var(--green);
+  color: var(--white);
+  display: grid;
+  place-items: center;
+  box-shadow: 0 6px 14px rgba(23, 107, 83, .25);
+  transition: transform .3s cubic-bezier(.3, 1.5, .5, 1);
+}
+
+.add-folder-icon svg {
+  width: 24px;
+  height: 24px;
+}
+
+.add-folder-text {
+  display: grid;
+  gap: 2px;
+}
+
+.add-folder-text strong {
+  font-size: 14px;
+  font-weight: 800;
+}
+
+.add-folder-text small {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.add-folder:hover:not(:disabled) {
+  transform: translateY(-2px);
+  border-style: solid;
+  border-color: var(--green);
+  box-shadow: 0 10px 22px rgba(35, 75, 53, .10);
+}
+
+.add-folder:hover:not(:disabled) .add-folder-icon {
+  transform: translateY(-2px) rotate(-6deg) scale(1.06);
+}
+
+.add-folder:active:not(:disabled) {
+  transform: scale(.985);
+}
+
+.add-folder:focus-visible {
+  outline: 3px solid var(--green);
+  outline-offset: 3px;
+}
+
+.add-folder:disabled {
+  opacity: .55;
+  cursor: not-allowed;
+}
+
+@keyframes add-ripple {
+  0%   { opacity: .9; transform: scale(.4); }
+  100% { opacity: 0;  transform: scale(1.6); }
 }
 
 .opt-group {
@@ -460,19 +733,19 @@ form > .upload-card + .upload-card {
   100% { opacity: 1; transform: rotate(45deg) translate(-1px, -1px) scale(1); }
 }
 
-#printOptions.is-ready .opt-input:checked + .opt-chip {
+.print-options.is-ready .opt-input:checked + .opt-chip {
   animation: opt-pop .34s cubic-bezier(.3, 1.4, .5, 1), opt-ring .55s ease-out;
 }
 
-#printOptions.is-ready .opt-input:checked + .opt-list {
+.print-options.is-ready .opt-input:checked + .opt-list {
   animation: opt-ring .55s ease-out;
 }
 
-#printOptions.is-ready .opt-input:checked + .opt-list .opt-dot {
+.print-options.is-ready .opt-input:checked + .opt-list .opt-dot {
   animation: opt-pop .34s cubic-bezier(.3, 1.4, .5, 1);
 }
 
-#printOptions.is-ready .opt-input:checked + .opt-list .opt-dot::after {
+.print-options.is-ready .opt-input:checked + .opt-list .opt-dot::after {
   animation: opt-check .32s ease-out;
 }
 
@@ -556,12 +829,6 @@ form > .upload-card + .upload-card {
   display: none;
 }
 
-.print-card.is-locked .opt-chip,
-.print-card.is-locked .opt-list {
-  opacity: .6;
-  pointer-events: none;
-}
-
 .submit-card .field {
   margin-top: 0;
 }
@@ -623,38 +890,6 @@ form > .upload-card + .upload-card {
 .upload-symbol svg {
   width: 20px;
   height: 20px;
-}
-
-/* ---------- Upload status & progress ---------- */
-.upload-status {
-  margin-bottom: 14px;
-}
-
-.stat-chips {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
-}
-
-.stat-chip {
-  padding: 9px 8px;
-  border: 1px solid var(--border);
-  border-radius: 14px;
-  background: #f8fbf9;
-  text-align: center;
-  display: grid;
-  gap: 2px;
-}
-
-.stat-chip span {
-  font-size: 10px;
-  color: var(--muted);
-}
-
-.stat-chip strong {
-  font-size: 12px;
-  font-weight: 700;
-  color: var(--green-dark);
 }
 
 .is-sending .drop-zone {
@@ -1098,6 +1333,6 @@ form > .upload-card + .upload-card {
   }
 }
 
-#uploadHint {
-    white-space: pre-line;
+.submit-card {
+  margin-top: 14px;
 }

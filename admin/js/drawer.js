@@ -55,7 +55,7 @@ function describeProgress(info) {
 }
 
 // ردیف‌های «تنظیمات چاپ» از روی داده‌ای که مشتری ثبت کرده (برچسب‌ها همراه سفارش ذخیره شده‌اند)
-function printSection(options) {
+function printRows(options) {
 
   if (!options || typeof options !== "object") return null;
 
@@ -71,17 +71,16 @@ function printSection(options) {
 
   if (!rows.length && !options.notes) return null;
 
-  return h(
-    "section",
-    { class: "drawer-section" },
-    h("div", { class: "section-head" }, h("h4", {}, "تنظیمات چاپ")),
-    h(
-      "div",
-      { class: "kv-list" },
-      rows.map(([label, value]) =>
-        h("div", { class: "kv-row" }, h("span", { class: "muted" }, label), h("strong", {}, String(value)))
-      )
-    ),
+  return [
+    rows.length
+      ? h(
+          "div",
+          { class: "kv-list" },
+          rows.map(([label, value]) =>
+            h("div", { class: "kv-row" }, h("span", { class: "muted" }, label), h("strong", {}, String(value)))
+          )
+        )
+      : null,
     options.notes
       ? h(
           "div",
@@ -90,7 +89,44 @@ function printSection(options) {
           h("p", {}, String(options.notes))
         )
       : null
+  ];
+
+}
+
+// سفارش‌های قدیمی که پوشه ندارند: یک بخش «تنظیمات چاپ» جدا
+function printSection(options) {
+
+  const rows = printRows(options);
+
+  if (!rows) return null;
+
+  return h(
+    "section",
+    { class: "drawer-section" },
+    h("div", { class: "section-head" }, h("h4", {}, "تنظیمات چاپ")),
+    rows
   );
+
+}
+
+// گروه‌بندی فایل‌ها: سفارش‌های جدید پوشه دارند؛ سفارش‌های قدیمی یک گروه بدون نام هستند
+function buildGroups(request) {
+
+  if (Array.isArray(request.folders) && request.folders.length) {
+
+    return request.folders.map(folder => ({
+      name: String((folder && folder.name) || "پوشه"),
+      print_options: folder && folder.print_options,
+      files: Array.isArray(folder && folder.files) ? folder.files : []
+    }));
+
+  }
+
+  return [{
+    name: null,
+    print_options: request.print_options,
+    files: Array.isArray(request.files) ? request.files : []
+  }];
 
 }
 
@@ -100,6 +136,7 @@ function render() {
 
   $("#drawerSub").textContent =
     formatDate(current.created_at) +
+    (current.groups[0].name ? " · " + faNumber(current.groups.length) + " پوشه" : "") +
     " · " + faNumber(current.files.length) + " فایل" +
     " · " + formatSize(totalSize(current.files));
 
@@ -228,13 +265,13 @@ function render() {
   downloadAllButton.addEventListener("click", () => {
 
     const customer = current.customer_name;
-    const files = current.files;
+    const groups = current.groups.map(group => ({ name: group.name, files: group.files }));
 
     runDownload(async ({ signal, onProgress }) => {
 
       const result = await downloadFolder({
         customerName: customer,
-        files,
+        groups,
         signal,
         onProgress
       });
@@ -249,46 +286,105 @@ function render() {
 
   });
 
-  const fileList = current.files.length
-    ? current.files.map(file => {
+  const fileItem = file => {
 
-        const button = h(
-          "button",
-          {
-            class: "icon-btn",
-            type: "button",
-            "aria-label": "دانلود " + (file.original_name || "فایل"),
-            "data-icon": "download"
-          }
-        );
+    const button = h(
+      "button",
+      {
+        class: "icon-btn",
+        type: "button",
+        "aria-label": "دانلود " + (file.original_name || "فایل"),
+        "data-icon": "download"
+      }
+    );
 
-        downloadButtons.push(button);
+    downloadButtons.push(button);
 
-        button.addEventListener("click", () =>
-          runDownload(async ({ signal, onProgress }) => {
+    button.addEventListener("click", () =>
+      runDownload(async ({ signal, onProgress }) => {
 
-            const result = await downloadSingle(file, { signal, onProgress });
+        const result = await downloadSingle(file, { signal, onProgress });
 
-            return { message: "«" + result.name + "» دانلود شد." };
-
-          })
-        );
-
-        return h(
-          "div",
-          { class: "file-item" },
-          h("span", { class: "file-type" }, extensionOf(file.original_name)),
-          h(
-            "div",
-            { class: "file-info" },
-            h("span", { class: "file-name" }, file.original_name || "بدون نام"),
-            h("span", { class: "muted" }, formatSize(file.size))
-          ),
-          button
-        );
+        return { message: "«" + result.name + "» دانلود شد." };
 
       })
-    : h("div", { class: "empty" }, "فایلی ثبت نشده است.");
+    );
+
+    return h(
+      "div",
+      { class: "file-item" },
+      h("span", { class: "file-type" }, extensionOf(file.original_name)),
+      h(
+        "div",
+        { class: "file-info" },
+        h("span", { class: "file-name" }, file.original_name || "بدون نام"),
+        h("span", { class: "muted" }, formatSize(file.size))
+      ),
+      button
+    );
+
+  };
+
+  const fileListFor = files =>
+    files.length
+      ? h("div", { class: "file-items" }, files.map(fileItem))
+      : h("div", { class: "empty" }, "فایلی ثبت نشده است.");
+
+  // دانلود فقط یک پوشه (داخل پوشه‌ای به نام مشتری و زیرپوشه‌ای به نام همان پوشه)
+  const downloadOneFolderButton = group => {
+
+    const button = h(
+      "button",
+      { class: "secondary", type: "button" },
+      h("span", { "data-icon": "download" }),
+      "دانلود این پوشه"
+    );
+
+    downloadButtons.push(button);
+
+    button.addEventListener("click", () => {
+
+      const customer = current.customer_name;
+
+      runDownload(async ({ signal, onProgress }) => {
+
+        const result = await downloadFolder({
+          customerName: customer,
+          groups: [{ name: group.name, files: group.files }],
+          signal,
+          onProgress
+        });
+
+        return {
+          message: result.mode === "folder"
+            ? faNumber(result.count) + " فایل در پوشهٔ «" + result.folderName + "» ذخیره شد."
+            : "فایل «" + result.folderName + ".zip» دانلود شد."
+        };
+
+      });
+
+    });
+
+    return button;
+
+  };
+
+  // هر پوشه: عنوان، تنظیمات چاپ همان پوشه و فایل‌هایش
+  const folderSection = group =>
+    h(
+      "section",
+      { class: "drawer-section folder-section" },
+      h(
+        "div",
+        { class: "section-head" },
+        h("h4", {}, "پوشه: " + group.name),
+        group.files.length ? downloadOneFolderButton(group) : null
+      ),
+      printRows(group.print_options),
+      h("div", { class: "folder-files" }, fileListFor(group.files))
+    );
+
+  const isFolderOrder = Boolean(current.groups[0].name);
 
   // یادداشت
   const note = h("textarea", {
@@ -374,22 +470,35 @@ function render() {
 
   });
 
-  body.replaceChildren(
+  const sections = [
     h(
       "section",
       { class: "drawer-section" },
       h("label", { for: "drawerStatus" }, "وضعیت"),
       h("div", { class: "status-row" }, select, badge(current.status))
     ),
-    printSection(current.print_options),
-    h(
-      "section",
-      { class: "drawer-section" },
-      h("div", { class: "section-head" }, h("h4", {}, "فایل‌ها"),
-        current.files.length > 1 ? downloadAllButton : null),
-      progressSlot,
-      h("div", { class: "file-items" }, fileList)
-    ),
+    isFolderOrder
+      ? h(
+          "section",
+          { class: "drawer-section" },
+          h("div", { class: "section-head" },
+            h("h4", {}, "پوشه‌ها و فایل‌ها"),
+            current.files.length > 1 ? downloadAllButton : null),
+          progressSlot
+        )
+      : null,
+    isFolderOrder ? current.groups.map(folderSection) : null,
+    isFolderOrder ? null : printSection(current.print_options),
+    isFolderOrder
+      ? null
+      : h(
+          "section",
+          { class: "drawer-section" },
+          h("div", { class: "section-head" }, h("h4", {}, "فایل‌ها"),
+            current.files.length > 1 ? downloadAllButton : null),
+          progressSlot,
+          fileListFor(current.files)
+        ),
     h(
       "section",
       { class: "drawer-section" },
@@ -398,7 +507,10 @@ function render() {
       h("div", { class: "btn-row" }, saveNote)
     ),
     h("section", { class: "drawer-section" }, remove)
-  );
+  ];
+
+  // آرایه‌ها صاف و مقدارهای خالی (null) حذف می‌شوند؛ replaceChildren خودش null را به متن تبدیل می‌کند
+  body.replaceChildren(...sections.flat(Infinity).filter(Boolean));
 
   initIcons(body);
 
@@ -406,10 +518,12 @@ function render() {
 
 export function openDrawer(request, callbacks = {}) {
 
-  current = {
-    ...request,
-    files: Array.isArray(request.files) ? request.files : []
-  };
+  current = { ...request };
+
+  current.groups = buildGroups(request);
+
+  // فهرست تخت همهٔ فایل‌ها (برای آمار و حجم کل)
+  current.files = current.groups.flatMap(group => group.files);
 
   hooks = callbacks;
 

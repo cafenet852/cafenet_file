@@ -171,22 +171,44 @@ export async function downloadSingle(file, { signal, onProgress }) {
 }
 
 // ---------- همهٔ فایل‌ها در یک پوشه (یا ZIP) ----------
-export async function downloadFolder({ customerName, files, signal, onProgress }) {
+// groups: [{ name, files }]؛ اگر name داشته باشد، فایل‌ها داخل زیرپوشه‌ای به همان نام ذخیره می‌شوند.
+// (برای سفارش‌های قدیمی که پوشه ندارند، name = null و فایل‌ها مستقیم داخل پوشهٔ مشتری می‌روند.)
+export async function downloadFolder({ customerName, groups, files, signal, onProgress }) {
+
+  const sets = groups || [{ name: null, files: files || [] }];
+
+  const allFiles = sets.flatMap(group => group.files);
 
   const folderName = safeName(customerName, "مدارک", 80);
 
-  const total = totalOf(files);
+  const total = totalOf(allFiles);
 
   let loaded = 0;
+  let fileIndex = 0;
 
-  const report = (index, name) =>
+  const report = name =>
     onProgress({
-      fileIndex: index + 1,
-      fileCount: files.length,
+      fileIndex: Math.min(fileIndex + 1, allFiles.length),
+      fileCount: allFiles.length,
       fileName: name,
       loadedBytes: loaded,
       totalBytes: Math.max(total, loaded)
     });
+
+  // نام یکتای زیرپوشه‌ها (دو پوشهٔ هم‌نام با (۲) از هم جدا می‌شوند)
+  const groupNames = new Set();
+
+  const groupLabel = group => {
+
+    if (!group.name) return null;
+
+    const label = uniqueName(safeName(group.name, "پوشه", 60), groupNames);
+
+    groupNames.add(label.toLowerCase());
+
+    return label;
+
+  };
 
   // --- حالت پوشهٔ واقعی (Chrome و Edge روی کامپیوتر) ---
   if (supportsFolderPicker()) {
@@ -196,63 +218,73 @@ export async function downloadFolder({ customerName, files, signal, onProgress }
       mode: "readwrite"
     });
 
-    const directory = await root.getDirectoryHandle(folderName, { create: true });
+    const customerDir = await root.getDirectoryHandle(folderName, { create: true });
 
-    const taken = new Set();
+    for (const group of sets) {
 
-    try {
+      const label = groupLabel(group);
 
-      for await (const [existing] of directory.entries()) {
-        taken.add(existing.toLowerCase());
-      }
+      const directory = label
+        ? await customerDir.getDirectoryHandle(label, { create: true })
+        : customerDir;
 
-    } catch {
-      // اگر فهرست‌کردن ممکن نبود، فقط نام‌های جدید بررسی می‌شوند
-    }
-
-    for (let index = 0; index < files.length; index++) {
-
-      const file = files[index];
-
-      const name = uniqueName(safeName(file.original_name, "file", 200), taken);
-
-      taken.add(name.toLowerCase());
-
-      const handle = await directory.getFileHandle(name, { create: true });
-      const writable = await handle.createWritable();
-
-      report(index, file.original_name);
+      const taken = new Set();
 
       try {
 
-        await streamFile(file, signal, async chunk => {
+        for await (const [existing] of directory.entries()) {
+          taken.add(existing.toLowerCase());
+        }
 
-          await writable.write(chunk);
+      } catch {
+        // اگر فهرست‌کردن ممکن نبود، فقط نام‌های جدید بررسی می‌شوند
+      }
 
-          loaded += chunk.length;
+      for (const file of group.files) {
 
-          report(index, file.original_name);
+        const name = uniqueName(safeName(file.original_name, "file", 200), taken);
 
-        });
+        taken.add(name.toLowerCase());
 
-        await writable.close();
+        const handle = await directory.getFileHandle(name, { create: true });
+        const writable = await handle.createWritable();
 
-      } catch (error) {
+        report(file.original_name);
 
-        // فایل نیمه‌کاره ذخیره نمی‌شود
-        try { await writable.abort(); } catch { /* نادیده */ }
+        try {
 
-        throw error;
+          await streamFile(file, signal, async chunk => {
+
+            await writable.write(chunk);
+
+            loaded += chunk.length;
+
+            report(file.original_name);
+
+          });
+
+          await writable.close();
+
+        } catch (error) {
+
+          // فایل نیمه‌کاره ذخیره نمی‌شود
+          try { await writable.abort(); } catch { /* نادیده */ }
+
+          throw error;
+
+        }
+
+        fileIndex++;
 
       }
 
     }
 
-    return { mode: "folder", folderName, count: files.length };
+    return { mode: "folder", folderName, count: allFiles.length };
 
   }
 
-  // --- جایگزین: یک فایل ZIP که داخلش پوشه‌ای به نام مشتری است ---
+  // --- جایگزین: یک فایل ZIP که داخلش پوشه‌ای به نام مشتری (و زیرپوشه‌ها) است ---
   if (total > MAX_ZIP_BYTES) {
 
     throw new Error(
@@ -266,42 +298,52 @@ export async function downloadFolder({ customerName, files, signal, onProgress }
 
   zip.addFolder(folderName);
 
-  const taken = new Set();
+  for (const group of sets) {
 
-  for (let index = 0; index < files.length; index++) {
+    const label = groupLabel(group);
 
-    const file = files[index];
+    const base = label ? `${folderName}/${label}` : folderName;
 
-    const name = uniqueName(safeName(file.original_name, "file", 200), taken);
+    if (label) zip.addFolder(base);
 
-    taken.add(name.toLowerCase());
+    const taken = new Set();
 
-    const chunks = [];
+    for (const file of group.files) {
 
-    let size = 0;
-    let crc = 0;
+      const name = uniqueName(safeName(file.original_name, "file", 200), taken);
 
-    report(index, file.original_name);
+      taken.add(name.toLowerCase());
 
-    await streamFile(file, signal, chunk => {
+      const chunks = [];
 
-      chunks.push(chunk);
+      let size = 0;
+      let crc = 0;
 
-      crc = crc32Update(crc, chunk);
+      report(file.original_name);
 
-      size += chunk.length;
-      loaded += chunk.length;
+      await streamFile(file, signal, chunk => {
 
-      report(index, file.original_name);
+        chunks.push(chunk);
 
-    });
+        crc = crc32Update(crc, chunk);
 
-    zip.addFile(`${folderName}/${name}`, chunks, size, crc);
+        size += chunk.length;
+        loaded += chunk.length;
+
+        report(file.original_name);
+
+      });
+
+      zip.addFile(`${base}/${name}`, chunks, size, crc);
+
+      fileIndex++;
+
+    }
 
   }
 
   saveBlob(zip.build(), `${folderName}.zip`);
 
-  return { mode: "zip", folderName, count: files.length };
+  return { mode: "zip", folderName, count: allFiles.length };
 
 }

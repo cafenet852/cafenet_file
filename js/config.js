@@ -133,6 +133,9 @@ export const SITE_CONFIG = {
 
     maxFiles: MAX_FILES,
 
+    // حداکثر تعداد پوشه در هر سفارش (هر پوشه تنظیمات چاپ جدا دارد)
+    maxFolders: 20,
+
     // سقف حجم هر فایل
     maxFileSizeMB: MAX_FILE_MB,
 
@@ -150,7 +153,7 @@ export const SITE_CONFIG = {
 
       title: "تنظیمات چاپ",
 
-      subtitle: "برای همهٔ فایل‌های این سفارش اعمال می‌شود",
+      subtitle: "برای همهٔ فایل‌های همین پوشه اعمال می‌شود",
 
       // کادر با فلش کوچک باز و بسته می‌شود؛ false یعنی در ابتدا بسته باشد
       defaultOpen: true,

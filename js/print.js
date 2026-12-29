@@ -1,82 +1,35 @@
-// کادر «تنظیمات چاپ»؛ همهٔ گزینه‌ها از js/config.js (بخش printOptions) ساخته می‌شود
+// کادر «تنظیمات چاپ» برای هر پوشه؛ گزینه‌ها از js/config.js (بخش printOptions) ساخته می‌شود
+import { el, makeFold } from "./ui.js";
 
-const faNumber = value => Number(value).toLocaleString("fa-IR");
+const faInt = value => Number(value).toLocaleString("fa-IR");
 
-// ساخت عنصر DOM بدون innerHTML
-function el(tag, attrs = {}, ...children) {
+/*
+  uid: شناسهٔ یکتا برای هر پوشه (تا نام و شناسهٔ گزینه‌ها تکراری نشود)
+  onChange: هر بار که کاربر چیزی را عوض کرد صدا زده می‌شود
+  خروجی: { element, getValues, getSummary, validate, setValues, reveal, setDisabled }
+  اگر کادر چاپ در تنظیمات غیرفعال باشد، null برمی‌گردد.
+*/
+export function createPrintOptions(config, uid, onChange = () => {}) {
 
-  const element = document.createElement(tag);
+  if (!config || !config.enabled) return null;
 
-  for (const [key, value] of Object.entries(attrs)) {
-
-    if (value === false || value === null || value === undefined) continue;
-
-    if (key === "class") {
-      element.className = value;
-    } else if (value === true) {
-      element.setAttribute(key, "");
-    } else {
-      element.setAttribute(key, value);
-    }
-
-  }
-
-  children.flat().forEach(child => {
-    if (child !== null && child !== undefined && child !== false) {
-      element.append(child instanceof Node ? child : document.createTextNode(String(child)));
-    }
-  });
-
-  return element;
-
-}
-
-export function initPrintOptions(config) {
-
-  const card = document.querySelector("#printCard");
-
-  const disabledApi = {
-    getValues: () => null,
-    validate: () => "",
-    reveal: () => {},
-    setDisabled: () => {}
-  };
-
-  if (!config || !config.enabled) {
-
-    card.hidden = true;
-
-    return disabledApi;
-
-  }
-
-  card.hidden = false;
-
-  document.querySelector("#printTitle").textContent = config.title || "";
-  document.querySelector("#printSubtitle").textContent = config.subtitle || "";
-
-  const container = document.querySelector("#printOptions");
-  const summary = document.querySelector("#printSummary");
-  const inlineSummary = document.querySelector("#printSummaryInline");
-
-  const toggle = document.querySelector("#printToggle");
-  const body = document.querySelector("#printBody");
-
-  // ---------- گروه‌های انتخابی (چیپ یا فهرست) ----------
   const groups = config.groups || [];
 
+  const options = el("div", { class: "print-options" });
+
+  // ---------- گروه‌های انتخابی (چیپ یا فهرست) ----------
   const buildGroup = group => {
 
     const isList = group.type === "list";
 
     const items = group.options.flatMap(option => {
 
-      const id = `print-${group.id}-${option.value}`;
+      const id = `print-${uid}-${group.id}-${option.value}`;
 
       const input = el("input", {
         class: "opt-input visually-hidden",
         type: "radio",
-        name: `print-${group.id}`,
+        name: `print-${uid}-${group.id}`,
         id,
         value: option.value
       });
@@ -104,7 +57,7 @@ export function initPrintOptions(config) {
 
     if (groups[i].pair && groups[i + 1] && groups[i + 1].pair) {
 
-      container.append(
+      options.append(
         el("div", { class: "opt-pair" }, buildGroup(groups[i]), buildGroup(groups[i + 1]))
       );
 
@@ -112,7 +65,7 @@ export function initPrintOptions(config) {
 
     } else {
 
-      container.append(buildGroup(groups[i]));
+      options.append(buildGroup(groups[i]));
 
     }
 
@@ -126,7 +79,7 @@ export function initPrintOptions(config) {
     const { label, min, max } = config.copies;
 
     copiesInput = el("input", {
-      id: "printCopies",
+      id: `print-${uid}-copies`,
       class: "copies-input",
       type: "number",
       inputmode: "numeric",
@@ -151,9 +104,9 @@ export function initPrintOptions(config) {
     minus.addEventListener("click", () => step(-1));
     plus.addEventListener("click", () => step(1));
 
-    container.append(
+    options.append(
       el("div", { class: "opt-group" },
-        el("label", { class: "opt-legend", for: "printCopies" }, label),
+        el("label", { class: "opt-legend", for: copiesInput.id }, label),
         el("div", { class: "stepper" }, minus, copiesInput, plus))
     );
 
@@ -165,16 +118,16 @@ export function initPrintOptions(config) {
   if (config.notes) {
 
     notesInput = el("textarea", {
-      id: "printNotes",
+      id: `print-${uid}-notes`,
       class: "notes-input",
       rows: "3",
       maxlength: String(config.notes.maxLength),
       placeholder: config.notes.placeholder || ""
     });
 
-    container.append(
+    options.append(
       el("div", { class: "opt-group" },
-        el("label", { class: "opt-legend", for: "printNotes" }, config.notes.label),
+        el("label", { class: "opt-legend", for: notesInput.id }, config.notes.label),
         notesInput)
     );
 
@@ -193,6 +146,9 @@ export function initPrintOptions(config) {
 
   };
 
+  const checkedRadio = group =>
+    options.querySelector(`input[name="print-${uid}-${group.id}"]:checked`);
+
   function getValues() {
 
     const values = {};
@@ -200,7 +156,7 @@ export function initPrintOptions(config) {
 
     groups.forEach(group => {
 
-      const checked = container.querySelector(`input[name="print-${group.id}"]:checked`);
+      const checked = checkedRadio(group);
 
       const option = group.options.find(item => checked && item.value === checked.value);
 
@@ -217,85 +173,121 @@ export function initPrintOptions(config) {
 
   }
 
+  function getSummary() {
+
+    const values = getValues();
+
+    const parts = groups.map(group => values.labels[group.id]).filter(Boolean);
+
+    if (copiesInput && values.copies) parts.push(`${faInt(values.copies)} نسخه`);
+
+    return parts.join(" · ");
+
+  }
+
   function validate() {
 
-    const missing = groups.find(group =>
-      !container.querySelector(`input[name="print-${group.id}"]:checked`)
-    );
+    const missing = groups.find(group => !checkedRadio(group));
 
     if (missing) return `لطفاً «${missing.label}» را انتخاب کنید.`;
 
     if (copiesInput && readCopies() === null) {
-      return `تعداد نسخه باید بین ${faNumber(config.copies.min)} و ${faNumber(config.copies.max)} باشد.`;
+      return `تعداد نسخه باید بین ${faInt(config.copies.min)} و ${faInt(config.copies.max)} باشد.`;
     }
 
     return "";
 
   }
 
-  function renderSummary() {
+  // ---------- ظاهر: بخش باز و بسته‌شونده ----------
+  const summaryBox = el("div", { class: "print-summary", "aria-live": "polite" });
 
-    const values = getValues();
+  const inlineSummary = el("span", { class: "fold-sum" });
 
-    const parts = groups.map(group => values.labels[group.id]).filter(Boolean);
+  const fold = makeFold({
+    className: "sub-fold print-fold",
+    open: config.defaultOpen !== false,
+    head: el("span", { class: "fold-text" },
+      el("span", { class: "fold-title" }, config.title || "تنظیمات چاپ"),
+      config.subtitle ? el("span", { class: "fold-sub" }, config.subtitle) : null,
+      // هنگام بسته بودن، خلاصهٔ انتخاب‌ها اینجا دیده می‌شود
+      inlineSummary),
+    children: [options, summaryBox]
+  });
 
-    if (copiesInput && values.copies) parts.push(`${faNumber(values.copies)} نسخه`);
+  const refresh = () => {
 
-    const text = parts.join(" · ");
+    const text = getSummary();
 
-    summary.textContent = text ? "خلاصه: " + text : "";
+    summaryBox.textContent = text ? "خلاصه: " + text : "";
 
     inlineSummary.textContent = text;
 
-  }
+    onChange();
 
-  container.addEventListener("change", renderSummary);
-  container.addEventListener("input", renderSummary);
+  };
 
-  renderSummary();
-
-  // ---------- باز و بسته شدن کادر ----------
-  function setOpen(open) {
-
-    card.classList.toggle("is-collapsed", !open);
-
-    toggle.setAttribute("aria-expanded", String(open));
-
-    // وقتی بسته است، فوکوس صفحه‌کلید و صفحه‌خوان وارد گزینه‌ها نمی‌شود
-    body.inert = !open;
-
-  }
-
-  setOpen(config.defaultOpen !== false);
-
-  toggle.addEventListener("click", () => {
-    setOpen(card.classList.contains("is-collapsed"));
-  });
+  options.addEventListener("change", refresh);
+  options.addEventListener("input", refresh);
 
   // انیمیشن انتخاب فقط بعد از اولین نمایش فعال می‌شود (گزینه‌های پیش‌فرض بی‌صدا باشند)
   requestAnimationFrame(() => {
-    requestAnimationFrame(() => container.classList.add("is-ready"));
+    requestAnimationFrame(() => options.classList.add("is-ready"));
   });
+
+  refresh();
 
   return {
 
+    element: fold.root,
+
     getValues,
+
+    getSummary,
 
     validate,
 
-    // اگر کادر بسته باشد و خطایی در آن باشد، باز می‌شود
+    // کپی کردن گزینه‌ها از پوشهٔ دیگر (توضیحات کپی نمی‌شود)
+    setValues(values) {
+
+      if (!values) return;
+
+      groups.forEach(group => {
+
+        const wanted = values[group.id];
+
+        // مقایسهٔ مستقیم (بدون ساخت انتخاب‌گر) تا مقدار غیرمنتظره مشکلی ایجاد نکند
+        const input = Array.from(
+          options.querySelectorAll(`input[name="print-${uid}-${group.id}"]`)
+        ).find(item => item.value === String(wanted));
+
+        if (input) input.checked = true;
+
+      });
+
+      if (copiesInput && values.copies) copiesInput.value = String(values.copies);
+
+      refresh();
+
+    },
+
+    // اگر بسته باشد، باز می‌شود (برای نمایش خطا)
     reveal() {
-      if (card.classList.contains("is-collapsed")) setOpen(true);
+      fold.setOpen(true);
     },
 
     // هنگام ارسال، گزینه‌ها قفل می‌شوند
     setDisabled(value) {
-      card.classList.toggle("is-locked", value);
-      container.querySelectorAll("input, textarea, button").forEach(item => {
+
+      fold.root.classList.toggle("is-locked", value);
+
+      options.querySelectorAll("input, textarea, button").forEach(item => {
         item.disabled = value;
       });
+
     }
 
   };
 
 }
+
