@@ -1,12 +1,13 @@
 # اعمال خودکار بروزرسانی:
-# فایل update.zip را در ریشهٔ مخزن آپلود کنید؛ این کارگر آن را باز می‌کند،
-# هر فایل را در مسیر خودش می‌گذارد، zip را پاک می‌کند و سایت را دوباره می‌سازد.
-name: Apply update.zip
+# فایل update.zip یا نسخه‌های شماره‌دار (update-1.zip، update-2.zip، ...) را در ریشهٔ مخزن
+# آپلود کنید؛ این کارگر آن‌ها را به ترتیب شماره باز می‌کند، هر فایل را در مسیر خودش
+# می‌گذارد، zipها را پاک می‌کند و سایت را دوباره می‌سازد.
+name: Apply update zips
 
 on:
   push:
     branches: [main]
-    paths: ['update.zip']
+    paths: ['update*.zip']
 
 permissions:
   contents: write
@@ -23,43 +24,52 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Apply update.zip
+      - name: Apply update zips
         env:
           BRANCH: ${{ github.ref_name }}
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
 
-          if [ ! -f update.zip ]; then
-            echo "update.zip پیدا نشد؛ کاری انجام نشد."
+          # فهرست zipها به ترتیب شماره (update-2 قبل از update-10)
+          mapfile -t ZIPS < <(ls -1 update*.zip 2>/dev/null | sort -V)
+
+          if [ "${#ZIPS[@]}" -eq 0 ]; then
+            echo "هیچ فایل update*.zip پیدا نشد؛ کاری انجام نشد."
             exit 0
           fi
 
           STAGE="$RUNNER_TEMP/upd"
-          rm -rf "$STAGE" && mkdir -p "$STAGE"
 
-          # ۱) بررسی امنیتی و باز کردن zip
-          STAGE="$STAGE" python3 - <<'PY'
+          for ZIPFILE in "${ZIPS[@]}"; do
+
+            echo "=== اعمال $ZIPFILE"
+
+            rm -rf "$STAGE" && mkdir -p "$STAGE"
+
+            # ۱) بررسی امنیتی و باز کردن zip
+            ZIPFILE="$ZIPFILE" STAGE="$STAGE" python3 - <<'PY'
           import os, pathlib, sys, zipfile
 
+          zip_name = os.environ["ZIPFILE"]
           stage = os.environ["STAGE"]
           problems = []
 
           try:
-              archive = zipfile.ZipFile("update.zip")
+              archive = zipfile.ZipFile(zip_name)
               bad = archive.testzip()
           except zipfile.BadZipFile:
-              print("::error::فایل update.zip سالم نیست.")
+              print(f"::error::فایل {zip_name} سالم نیست.")
               sys.exit(1)
 
           if bad:
-              print(f"::error::فایل داخل zip خراب است: {bad}")
+              print(f"::error::فایل داخل {zip_name} خراب است: {bad}")
               sys.exit(1)
 
           infos = archive.infolist()
 
           if len(infos) > 1000 or sum(i.file_size for i in infos) > 200 * 1024 * 1024:
-              print("::error::zip بیش از حد بزرگ است.")
+              print(f"::error::{zip_name} بیش از حد بزرگ است.")
               sys.exit(1)
 
           for info in infos:
@@ -78,22 +88,25 @@ jobs:
           archive.extractall(stage)
           PY
 
-          # ۲) حذف فایل‌های ذکرشده در DELETE.txt (اختیاری)
-          if [ -f "$STAGE/DELETE.txt" ]; then
-            while IFS= read -r path || [ -n "$path" ]; do
-              path="${path%$'\r'}"
-              [ -z "$path" ] && continue
-              case "$path" in
-                /*|*..*|.|.git*|.github*|*\\*)
-                  echo "::error::مسیر نامعتبر در DELETE.txt: $path"; exit 1 ;;
-              esac
-              if [ -f "./$path" ]; then rm -f -- "./$path"; echo "حذف شد: $path"; fi
-            done < "$STAGE/DELETE.txt"
-            rm -f "$STAGE/DELETE.txt"
-          fi
+            # ۲) حذف فایل‌های ذکرشده در DELETE.txt (اختیاری)
+            if [ -f "$STAGE/DELETE.txt" ]; then
+              while IFS= read -r path || [ -n "$path" ]; do
+                path="${path%$'\r'}"
+                [ -z "$path" ] && continue
+                case "$path" in
+                  /*|*..*|.|.git*|.github*|*\\*)
+                    echo "::error::مسیر نامعتبر در DELETE.txt: $path"; exit 1 ;;
+                esac
+                if [ -f "./$path" ]; then rm -f -- "./$path"; echo "حذف شد: $path"; fi
+              done < "$STAGE/DELETE.txt"
+              rm -f "$STAGE/DELETE.txt"
+            fi
 
-          # ۳) قرار دادن هر فایل در مسیر خودش
-          cp -a "$STAGE/." ./
+            # ۳) قرار دادن هر فایل در مسیر خودش
+            cp -a "$STAGE/." ./
+
+          done
+
           git add -A
 
           # ۴) بررسی نحوی فایل‌های جاوااسکریپت (جلوگیری از خراب شدن سایت)
@@ -118,20 +131,20 @@ jobs:
           fi
 
           # ۵) پاک کردن zip و ثبت تغییرات
-          git rm -q -f update.zip
+          git rm -q -f -- "${ZIPS[@]}"
 
           {
             echo "### فایل‌های بروزرسانی‌شده"
             echo '```'
-            git -c core.quotepath=false diff --cached --name-status | grep -v 'update.zip' || echo "(تغییری در فایل‌ها نبود)"
+            git -c core.quotepath=false diff --cached --name-status | grep -Ev $'\tupdate.*\\.zip$' || echo "(تغییری در فایل‌ها نبود)"
             echo '```'
           } >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
 
-          count=$(git diff --cached --name-only | grep -vc '^update.zip$' || true)
+          count=$(git diff --cached --name-only | grep -vc '^update.*\.zip$' || true)
 
           git -c user.name="github-actions[bot]" \
               -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
-              commit -q -m "Apply update.zip (${count} file(s))"
+              commit -q -m "Apply ${ZIPS[*]} (${count} file(s))"
 
           git push origin "HEAD:${BRANCH}"
 
