@@ -3,6 +3,12 @@ import { el, makeFold } from "./ui.js";
 
 const faInt = value => Number(value).toLocaleString("fa-IR");
 
+// تبدیل ارقام فارسی و عربی به لاتین (برای خواندن عددی که کاربر تایپ کرده)
+const toLatinDigits = text =>
+  String(text)
+    .replace(/[۰-۹]/g, digit => "۰۱۲۳۴۵۶۷۸۹".indexOf(digit))
+    .replace(/[٠-٩]/g, digit => "٠١٢٣٤٥٦٧٨٩".indexOf(digit));
+
 /*
   uid: شناسهٔ یکتا برای هر پوشه (تا نام و شناسهٔ گزینه‌ها تکراری نشود)
   onChange: هر بار که کاربر چیزی را عوض کرد صدا زده می‌شود
@@ -71,8 +77,11 @@ export function createPrintOptions(config, uid, onChange = () => {}) {
 
   }
 
-  // ---------- تعداد نسخه ----------
+  // ---------- تعداد نسخه (با ارقام فارسی) ----------
   let copiesInput = null;
+
+  const parseCopies = () =>
+    Number(toLatinDigits(copiesInput.value).replace(/\D/g, ""));
 
   if (config.copies) {
 
@@ -81,22 +90,34 @@ export function createPrintOptions(config, uid, onChange = () => {}) {
     copiesInput = el("input", {
       id: `print-${uid}-copies`,
       class: "copies-input",
-      type: "number",
+      type: "text",
       inputmode: "numeric",
-      min: String(min),
-      max: String(max),
-      value: String(config.copies.default)
+      autocomplete: "off",
+      maxlength: "3",
+      value: faInt(config.copies.default)
     });
 
     const step = delta => {
 
-      const current = Number(copiesInput.value) || min;
+      const current = parseCopies() || min;
 
-      copiesInput.value = String(Math.min(max, Math.max(min, current + delta)));
+      copiesInput.value = faInt(Math.min(max, Math.max(min, current + delta)));
 
       copiesInput.dispatchEvent(new Event("input", { bubbles: true }));
 
     };
+
+    // با رفتن به کادر، کل عدد انتخاب می‌شود تا تایپ جدید جایگزین آن شود
+    copiesInput.addEventListener("focus", () => copiesInput.select());
+
+    // بعد از تایپ، عدد با ارقام فارسی نشان داده می‌شود
+    copiesInput.addEventListener("blur", () => {
+
+      const value = parseCopies();
+
+      if (value) copiesInput.value = faInt(value);
+
+    });
 
     const minus = el("button", { class: "step-btn", type: "button", "aria-label": "کم کردن" }, "−");
     const plus = el("button", { class: "step-btn", type: "button", "aria-label": "اضافه کردن" }, "+");
@@ -104,8 +125,9 @@ export function createPrintOptions(config, uid, onChange = () => {}) {
     minus.addEventListener("click", () => step(-1));
     plus.addEventListener("click", () => step(1));
 
+    // برچسب و شمارنده در یک ردیف (جای کمتر)
     options.append(
-      el("div", { class: "opt-group" },
+      el("div", { class: "opt-group opt-inline" },
         el("label", { class: "opt-legend", for: copiesInput.id }, label),
         el("div", { class: "stepper" }, minus, copiesInput, plus))
     );
@@ -120,7 +142,7 @@ export function createPrintOptions(config, uid, onChange = () => {}) {
     notesInput = el("textarea", {
       id: `print-${uid}-notes`,
       class: "notes-input",
-      rows: "3",
+      rows: "2",
       maxlength: String(config.notes.maxLength),
       placeholder: config.notes.placeholder || ""
     });
@@ -140,9 +162,9 @@ export function createPrintOptions(config, uid, onChange = () => {}) {
 
     const { min, max } = config.copies;
 
-    const value = Math.floor(Number(copiesInput.value));
+    const value = parseCopies();
 
-    return Number.isFinite(value) && value >= min && value <= max ? value : null;
+    return Number.isInteger(value) && value >= min && value <= max ? value : null;
 
   };
 
@@ -200,8 +222,6 @@ export function createPrintOptions(config, uid, onChange = () => {}) {
   }
 
   // ---------- ظاهر: بخش باز و بسته‌شونده ----------
-  const summaryBox = el("div", { class: "print-summary", "aria-live": "polite" });
-
   const inlineSummary = el("span", { class: "fold-sum" });
 
   const fold = makeFold({
@@ -212,16 +232,12 @@ export function createPrintOptions(config, uid, onChange = () => {}) {
       config.subtitle ? el("span", { class: "fold-sub" }, config.subtitle) : null,
       // هنگام بسته بودن، خلاصهٔ انتخاب‌ها اینجا دیده می‌شود
       inlineSummary),
-    children: [options, summaryBox]
+    children: [options]
   });
 
   const refresh = () => {
 
-    const text = getSummary();
-
-    summaryBox.textContent = text ? "خلاصه: " + text : "";
-
-    inlineSummary.textContent = text;
+    inlineSummary.textContent = getSummary();
 
     onChange();
 
@@ -265,7 +281,7 @@ export function createPrintOptions(config, uid, onChange = () => {}) {
 
       });
 
-      if (copiesInput && values.copies) copiesInput.value = String(values.copies);
+      if (copiesInput && values.copies) copiesInput.value = faInt(values.copies);
 
       refresh();
 
@@ -274,6 +290,11 @@ export function createPrintOptions(config, uid, onChange = () => {}) {
     // اگر بسته باشد، باز می‌شود (برای نمایش خطا)
     reveal() {
       fold.setOpen(true);
+    },
+
+    // بعد از زدن «ارسال مدارک»، کادر جمع می‌شود تا فقط پیشرفت فایل‌ها دیده شود
+    collapse() {
+      fold.setOpen(false);
     },
 
     // هنگام ارسال، گزینه‌ها قفل می‌شوند

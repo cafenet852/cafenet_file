@@ -47,10 +47,55 @@ export function initializeUpload({ config }) {
   const getExtension = name =>
     name.includes(".") ? name.split(".").pop().toLowerCase() : "";
 
+  // نام نمایشی بدون پسوند (پسوند در برچسب کنار فایل دیده می‌شود)؛ نام کامل در title می‌ماند
+  const displayName = name => {
+
+    const dot = name.lastIndexOf(".");
+
+    return dot > 0 && dot < name.length - 1 ? name.slice(0, dot) : name;
+
+  };
+
   const allEntries = () => folders.flatMap(folder => folder.entries);
 
   const folderName = folder =>
     folder.customName || `پوشه ${toFa(folders.indexOf(folder) + 1)}`;
+
+  // ---------- نوار پیشرفت باریک سرتیتر پوشه (جمع پیشرفت همهٔ فایل‌های پوشه) ----------
+  function renderFolderBar(folder) {
+
+    const bar = folder.ui.bar;
+
+    if (!bar) return;
+
+    const entries = folder.entries;
+
+    const started = entries.some(item => item.status !== "idle");
+
+    const total = entries.reduce((sum, item) => sum + item.file.size, 0);
+
+    const sent = entries.reduce((sum, item) => {
+
+      if (item.status === "done") return sum + item.file.size;
+
+      if (item.status === "uploading") return sum + Math.min(item.loaded, item.file.size);
+
+      return sum;
+
+    }, 0);
+
+    const allDone = entries.length > 0 && entries.every(item => item.status === "done");
+
+    // تا ثبت نهایی، حداکثر ۹۹٪ نشان داده می‌شود
+    const percent = allDone ? 100 : Math.min(99, total ? Math.floor((sent / total) * 100) : 0);
+
+    bar.root.classList.toggle("is-live", started);
+    bar.root.classList.toggle("has-error", entries.some(item => item.status === "error"));
+    bar.root.classList.toggle("is-done", allDone);
+
+    bar.fill.style.width = percent + "%";
+
+  }
 
   // ---------- خلاصهٔ سرتیتر هر پوشه ----------
   function renderFolderSummary(folder) {
@@ -75,6 +120,17 @@ export function initializeUpload({ config }) {
     }
 
     folder.ui.sum.textContent = parts.join(" · ");
+
+    // وضعیت ارسال همیشه دیده می‌شود؛ بقیهٔ خلاصه فقط وقتی پوشه بسته است (با CSS)
+    folder.ui.sum.classList.toggle("is-live", started);
+
+    // کادر رها کردن: با داشتن فایل، به یک نوار باریک تبدیل می‌شود
+    folder.ui.dropZone.classList.toggle("is-compact", count > 0);
+
+    folder.ui.dropStrong.textContent =
+      count > 0 ? "افزودن فایل‌های بیشتر" : "فایل‌ها را اینجا رها کنید";
+
+    renderFolderBar(folder);
 
     folder.ui.sum.classList.toggle(
       "has-error",
@@ -206,7 +262,7 @@ export function initializeUpload({ config }) {
       el("div", { class: "file-top" },
         el("span", { class: "file-type" }, (extension || "FILE").toUpperCase().slice(0, 5)),
         el("div", { class: "file-info" },
-          el("span", { class: "file-name" }, entry.file.name),
+          el("span", { class: "file-name", title: entry.file.name }, displayName(entry.file.name)),
           el("span", { class: "file-meta" }, "حجم: " + formatSize(entry.file.size))
         ),
         remove
@@ -342,9 +398,11 @@ export function initializeUpload({ config }) {
       input.accept = allowedExtensions.map(ext => "." + ext).join(",");
     }
 
+    const dropStrong = el("strong", {}, "فایل‌ها را اینجا رها کنید");
+
     const dropZone = el("label", { class: "drop-zone", for: inputId },
       el("span", { class: "upload-symbol", "aria-hidden": "true" }, icon("upload")),
-      el("strong", {}, "فایل‌ها را اینجا رها کنید"),
+      dropStrong,
       el("span", { class: "drop-text" }, "یا برای انتخاب فایل کلیک کنید"),
       input
     );
@@ -460,6 +518,9 @@ export function initializeUpload({ config }) {
     const sum = el("span", { class: "folder-sum" });
     const printSum = el("span", { class: "folder-sum folder-sum-print" });
 
+    const barFill = el("span", { class: "folder-bar-fill" });
+    const barRoot = el("span", { class: "folder-bar", "aria-hidden": "true" }, barFill);
+
     const rename = el("button", {
       class: "fold-tool",
       type: "button",
@@ -485,9 +546,15 @@ export function initializeUpload({ config }) {
       el("span", { class: "rename-hint" }, "Enter برای ثبت")
     );
 
+    // زدن روی مداد هنگام ویرایش، ابتدا blur ورودی را فعال می‌کند (ثبت) و سپس کلیک می‌آید؛
+    // این زمان‌سنج جلوی باز شدن دوبارهٔ کادر را می‌گیرد
+    let lastCommit = 0;
+
     const commitRename = () => {
 
       if (renameRow.hidden) return;
+
+      lastCommit = Date.now();
 
       const value = renameInput.value
         .replace(/[\u0000-\u001f]/g, "")
@@ -505,6 +572,8 @@ export function initializeUpload({ config }) {
     rename.addEventListener("click", () => {
 
       if (busy) return;
+
+      if (Date.now() - lastCommit < 300) return;
 
       if (!renameRow.hidden) {
         commitRename();
@@ -544,7 +613,7 @@ export function initializeUpload({ config }) {
       open: true,
       head: el("span", { class: "folder-head" },
         el("span", { class: "folder-icon", "aria-hidden": "true" }, icon("folder")),
-        el("span", { class: "folder-text" }, name, sum, printSum)),
+        el("span", { class: "folder-text" }, name, sum, printSum, barRoot)),
       tools: [rename, remove],
       children: [renameRow, dropZone, filesFold.root, folder.print ? folder.print.element : null]
     });
@@ -552,7 +621,10 @@ export function initializeUpload({ config }) {
     const root = el("div", { class: "upload-card folder-card" + (animate ? " is-new" : ""), "data-folder": String(folder.id) },
       fold.root);
 
-    folder.ui = { root, fold, name, sum, printSum, rename, remove, fileList, filesSum, filesFold, input };
+    folder.ui = {
+      root, fold, name, sum, printSum, rename, remove, fileList, filesSum, filesFold, input,
+      dropZone, dropStrong, bar: { root: barRoot, fill: barFill }
+    };
 
     folders.push(folder);
 
@@ -669,6 +741,7 @@ export function initializeUpload({ config }) {
         onProgress: loaded => {
           entry.loaded = loaded;
           applyRow(entry);
+          renderFolderBar(folder);
         }
       });
 
@@ -874,6 +947,15 @@ export function initializeUpload({ config }) {
     }
 
     showMessage("");
+
+    // فقط پیشرفت فایل‌ها دیده شود: تنظیمات چاپ جمع و فهرست فایل‌ها باز می‌شود
+    folders.forEach(folder => {
+
+      if (folder.print) folder.print.collapse();
+
+      if (folder.entries.length) folder.ui.filesFold.setOpen(true);
+
+    });
 
     run(async () => {
 
